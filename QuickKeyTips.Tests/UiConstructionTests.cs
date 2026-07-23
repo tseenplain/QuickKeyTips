@@ -1,6 +1,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Threading;
 
 namespace QuickKeyTips.Tests;
@@ -43,8 +44,9 @@ public sealed class UiConstructionTests
                 Assert.AreNotEqual(0, overlayForm.ExtendedStyle & 0x08000000);
                 overlayForm.ApplyStyle(new OverlayStyleSettings { TransparentBackground = true });
                 Assert.AreEqual(overlayForm.BackColor, overlayForm.TransparencyKey);
+                AssertTransparentRenderingContainsNoBlendedColor(overlayForm);
                 overlayForm.ApplyStyle(new OverlayStyleSettings { TransparentBackground = false });
-                Assert.AreEqual(System.Drawing.Color.Empty, overlayForm.TransparencyKey);
+                Assert.AreEqual(Color.Empty, overlayForm.TransparencyKey);
             }
             catch (Exception ex)
             {
@@ -58,6 +60,33 @@ public sealed class UiConstructionTests
         if (capturedException is not null)
         {
             throw capturedException;
+        }
+    }
+
+    private static void AssertTransparentRenderingContainsNoBlendedColor(OverlayForm overlayForm)
+    {
+        overlayForm.ShowTips("Ctrl+Alt+Y: 小写", new Rectangle(0, 0, 1920, 1080));
+        try
+        {
+            using var bitmap = new Bitmap(overlayForm.ClientSize.Width, overlayForm.ClientSize.Height);
+            overlayForm.DrawToBitmap(bitmap, overlayForm.ClientRectangle);
+            int transparentColor = overlayForm.TransparencyKey.ToArgb();
+            int textColor = Color.White.ToArgb();
+
+            for (int y = 0; y < bitmap.Height; y++)
+            {
+                for (int x = 0; x < bitmap.Width; x++)
+                {
+                    int pixel = bitmap.GetPixel(x, y).ToArgb();
+                    Assert.IsTrue(
+                        pixel == transparentColor || pixel == textColor,
+                        $"透明文字包含与色键混合的杂色像素：#{pixel & 0xFFFFFF:X6}");
+                }
+            }
+        }
+        finally
+        {
+            overlayForm.HideTips();
         }
     }
 

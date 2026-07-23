@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Text;
 using System.Windows.Forms;
 
 namespace QuickKeyTips;
@@ -11,7 +12,7 @@ public partial class OverlayForm : Form
     private const int WsExNoActivate = 0x08000000;
     private static readonly Color TransparentBackgroundKey = Color.FromArgb(255, 0, 255);
 
-    private readonly Label tipsLabel;
+    private readonly OverlayTextLabel tipsLabel;
     private OverlayStyleSettings style = new();
     private Font? configuredFont;
     private string? currentText;
@@ -27,7 +28,7 @@ public partial class OverlayForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         Padding = new Padding(14, 11, 14, 11);
 
-        tipsLabel = new Label
+        tipsLabel = new OverlayTextLabel
         {
             AutoSize = true,
             Font = Control.DefaultFont,
@@ -66,6 +67,7 @@ public partial class OverlayForm : Form
             BackColor = style.GetBackgroundColor();
         }
         tipsLabel.ForeColor = style.GetTextColor();
+        tipsLabel.UseColorKeySafeRendering = style.TransparentBackground;
         Opacity = style.Opacity;
 
         tipsLabel.Font = Control.DefaultFont;
@@ -137,5 +139,38 @@ public partial class OverlayForm : Form
         }
 
         base.Dispose(disposing);
+    }
+
+    /// <summary>
+    /// 色键透明无法移除与透明色混合后的抗锯齿像素，因此透明模式使用单色字形边缘。
+    /// </summary>
+    private sealed class OverlayTextLabel : Label
+    {
+        private bool useColorKeySafeRendering;
+
+        public bool UseColorKeySafeRendering
+        {
+            get => useColorKeySafeRendering;
+            set
+            {
+                useColorKeySafeRendering = value;
+                UseCompatibleTextRendering = value;
+                Invalidate();
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (!useColorKeySafeRendering)
+            {
+                base.OnPaint(e);
+                return;
+            }
+
+            TextRenderingHint originalHint = e.Graphics.TextRenderingHint;
+            e.Graphics.TextRenderingHint = TextRenderingHint.SingleBitPerPixelGridFit;
+            base.OnPaint(e);
+            e.Graphics.TextRenderingHint = originalHint;
+        }
     }
 }
