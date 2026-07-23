@@ -9,10 +9,13 @@ QuickKeyTips 是一个 Windows 托盘工具：当用户切换到已配置的应�
 - 支持多显示器、DPI 缩放和长文本自动换行。
 - 左下角提示支持透明背景，以及背景色、文字色、字号、透明度、最大宽度和屏幕边距配置，并提供实时预览。
 - 通过配置中心新增、删除、查找和校验应用快捷键。
+- 支持通过可配置的系统级热键全局暂停或启用提示，默认热键为 `Ctrl+Alt+Q`。
+- 每个进程可独立启用或禁用提示，无需删除已有快捷键说明。
 - 快捷键说明支持手动输入与键盘按键录入，两种方式可随时切换，录入不会覆盖已有内容。
 - 自动获取本机运行进程，支持按进程名或窗口标题搜索并批量添加。
 - 主窗口、配置窗口、进程选择窗口、任务栏和托盘统一使用启动程序图标。
 - 系统托盘支持打开配置中心、重新加载配置、打开配置目录和退出。
+- 系统托盘显示全局提示状态，也可用菜单手动暂停或启用。
 - 进程名大小写无关，并自动补全 `.exe`。
 - 配置采用临时文件替换方式保存；损坏的 JSON 不会被默认值覆盖。
 
@@ -22,8 +25,10 @@ QuickKeyTips 是一个 Windows 托盘工具：当用户切换到已配置的应�
 2. 双击托盘图标，或右键选择“打开配置中心”。
 3. 点击“从运行中选择”自动获取本机进程，搜索并勾选需要配置的应用；也可以手动新增。
 4. 选择“手动输入”编辑完整说明，或切换到“按键录入”后在快捷键单元格直接按组合键。
-5. 在“左下角提示样式”区域调整显示效果并查看实时预览，然后点击“保存并应用”。
-6. 切换到对应应用，提示会自动出现在该窗口所在显示器左下角。
+5. 在“显示”列按进程启用或禁用提示；禁用不会删除该进程的说明。
+6. 在“提示显示与样式”区域直接按下新的全局开关组合键，并调整显示效果。
+7. 点击“保存并应用”；之后可按全局热键或使用托盘菜单暂停、恢复全部提示。
+8. 切换到已启用的对应应用，提示会自动出现在该窗口所在显示器左下角。
 
 配置文件位于：
 
@@ -39,6 +44,10 @@ QuickKeyTips 是一个 Windows 托盘工具：当用户切换到已配置的应�
     "notepad.exe": "Ctrl+S: 保存\nCtrl+O: 打开",
     "explorer.exe": "Alt+D: 地址栏\nF2: 重命名"
   },
+  "disabledProcesses": [
+    "explorer.exe"
+  ],
+  "toggleDisplayHotkey": "Ctrl+Alt+Q",
   "overlayStyle": {
     "backgroundColor": "#181B22",
     "transparentBackground": false,
@@ -59,7 +68,7 @@ QuickKeyTips 是一个 Windows 托盘工具：当用户切换到已配置的应�
 
 ```text
 dotnet restore QuickKeyTips.sln
-dotnet build QuickKeyTips.sln --configuration Release
+dotnet build QuickKeyTips.sln --configuration Debug
 dotnet test QuickKeyTips.sln --configuration Debug
 ```
 

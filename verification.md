@@ -5,7 +5,7 @@
 
 ## 结论
 
-本次修改通过本地自动验证：Debug 测试 17/17 通过，Release 构建 0 警告、0 错误，`git diff --check` 未发现空白错误。
+本次修改通过本地自动验证：Debug 测试 28/28 通过，完整自包含 Debug 构建 0 警告、0 错误，`git diff --check` 未发现空白错误。
 
 ## 验收映射
 
@@ -20,9 +20,11 @@
 | 窗口、任务栏和托盘沿用启动图标 | `AppIconProvider.cs`、各窗体构造测试 |
 | 提示背景可完全透明 | `QuickKeyTipsSettings.cs`、`ConfigForm.cs`、`OverlayForm.cs`、配置与 UI 测试 |
 | 修复透明背景洋红杂色 | `OverlayForm.OverlayTextLabel`、`UiConstructionTests` 位图像素扫描 |
+| 全局启停及可配置系统热键 | `GlobalHotkey.cs`、`MainForm.cs`、`GlobalHotkeyTests.cs` |
+| 单进程启用或禁用显示 | `ConfigForm.cs` 显示列、`disabledProcesses` 配置往返与 UI 测试 |
 | 搜寻开源类似工程 | `docs/open-source-research.md` |
 | 本地自动验证 | `.codex/testing.md` |
 
 ## 未执行项
 
-未接入 CI，也未委托人工验证。真实多显示器桌面交互未录制；源代码窗口样式检查和 STA UI 构造测试已覆盖关键自动化断言。测试时运行中的 Debug EXE 保持不变，通过禁用测试 apphost 输出绕开文件锁。
+未接入 CI，也未委托人工验证。真实多显示器桌面交互未录制；源代码窗口样式检查和 STA UI 构造测试已覆盖关键自动化断言。运行中的旧 Debug EXE 未中断，新版完整 Debug 输出构建到已忽略的 `artifacts/debug-bin`。

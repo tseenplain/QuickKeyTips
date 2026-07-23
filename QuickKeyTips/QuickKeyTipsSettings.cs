@@ -6,8 +6,15 @@ namespace QuickKeyTips;
 
 public sealed class QuickKeyTipsSettings
 {
+    public const string DefaultToggleDisplayHotkey = "Ctrl+Alt+Q";
+
     public Dictionary<string, string> Shortcuts { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
+
+    public HashSet<string> DisabledProcesses { get; set; } =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    public string ToggleDisplayHotkey { get; set; } = DefaultToggleDisplayHotkey;
 
     public OverlayStyleSettings OverlayStyle { get; set; } = new();
 
@@ -18,6 +25,10 @@ public sealed class QuickKeyTipsSettings
             Shortcuts = new Dictionary<string, string>(
                 Shortcuts,
                 StringComparer.OrdinalIgnoreCase),
+            DisabledProcesses = new HashSet<string>(
+                DisabledProcesses,
+                StringComparer.OrdinalIgnoreCase),
+            ToggleDisplayHotkey = ToggleDisplayHotkey,
             OverlayStyle = OverlayStyle.Clone()
         };
     }

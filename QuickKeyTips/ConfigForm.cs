@@ -16,6 +16,8 @@ public partial class ConfigForm : Form
 
     private readonly string configPath;
     private Dictionary<string, string> updatedData;
+    private HashSet<string> updatedDisabledProcesses;
+    private string updatedToggleDisplayHotkey;
     private OverlayStyleSettings overlayStyle;
     private DataGridView grid = null!;
     private TextBox searchBox = null!;
@@ -24,6 +26,7 @@ public partial class ConfigForm : Form
     private Button saveButton = null!;
     private Button backgroundColorButton = null!;
     private CheckBox transparentBackgroundCheckBox = null!;
+    private TextBox toggleHotkeyBox = null!;
     private Button textColorButton = null!;
     private NumericUpDown fontSizeInput = null!;
     private NumericUpDown opacityInput = null!;
@@ -36,10 +39,18 @@ public partial class ConfigForm : Form
     public ConfigForm(
         Dictionary<string, string> data,
         string configPath,
-        OverlayStyleSettings? overlayStyle = null)
+        OverlayStyleSettings? overlayStyle = null,
+        IEnumerable<string>? disabledProcesses = null,
+        string? toggleDisplayHotkey = null)
     {
         this.configPath = configPath;
         updatedData = new Dictionary<string, string>(data, StringComparer.OrdinalIgnoreCase);
+        updatedDisabledProcesses = new HashSet<string>(
+            disabledProcesses ?? Array.Empty<string>(),
+            StringComparer.OrdinalIgnoreCase);
+        updatedToggleDisplayHotkey = GlobalHotkey.TryParse(toggleDisplayHotkey, out _)
+            ? toggleDisplayHotkey!.Trim()
+            : QuickKeyTipsSettings.DefaultToggleDisplayHotkey;
         this.overlayStyle = (overlayStyle ?? new OverlayStyleSettings()).Normalize();
         CreateControls();
         LoadDataToGrid(updatedData);
@@ -50,8 +61,8 @@ public partial class ConfigForm : Form
     {
         Text = "QuickKeyTips 配置中心";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(900, 650);
-        Size = new Size(1060, 760);
+        MinimumSize = new Size(900, 690);
+        Size = new Size(1060, 800);
         BackColor = Color.FromArgb(245, 247, 250);
         AutoScaleMode = AutoScaleMode.Dpi;
         MaximizeBox = true;
@@ -66,7 +77,7 @@ public partial class ConfigForm : Form
         };
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 122));
+        rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 154));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
@@ -161,7 +172,7 @@ public partial class ConfigForm : Form
         var group = new GroupBox
         {
             Dock = DockStyle.Fill,
-            Text = "左下角提示样式",
+            Text = "提示显示与样式",
             ForeColor = Color.FromArgb(51, 65, 85),
             Padding = new Padding(10, 7, 10, 8)
         };
@@ -177,7 +188,7 @@ public partial class ConfigForm : Form
         var controls = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
-            WrapContents = false,
+            WrapContents = true,
             AutoScroll = true,
             Padding = new Padding(0, 4, 8, 0)
         };
@@ -190,6 +201,15 @@ public partial class ConfigForm : Form
             Checked = overlayStyle.TransparentBackground,
             Margin = new Padding(2, 6, 0, 0)
         };
+        toggleHotkeyBox = new TextBox
+        {
+            ReadOnly = true,
+            ShortcutsEnabled = false,
+            Width = 128,
+            Text = updatedToggleDisplayHotkey,
+            TextAlign = HorizontalAlignment.Center,
+            BackColor = Color.White
+        };
         textColorButton = CreateColorButton(overlayStyle.GetTextColor());
         fontSizeInput = CreateNumberInput(8, 32, (decimal)overlayStyle.FontSize, 0.5M, 1);
         opacityInput = CreateNumberInput(30, 100, (decimal)(overlayStyle.Opacity * 100), 5, 0);
@@ -198,6 +218,7 @@ public partial class ConfigForm : Form
 
         backgroundColorButton.Click += (_, _) => PickColor(backgroundColorButton, true);
         transparentBackgroundCheckBox.CheckedChanged += (_, _) => UpdateOverlayStyleFromControls();
+        toggleHotkeyBox.KeyDown += ToggleHotkeyBox_KeyDown;
         textColorButton.Click += (_, _) => PickColor(textColorButton, false);
         fontSizeInput.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
         opacityInput.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
@@ -206,6 +227,7 @@ public partial class ConfigForm : Form
 
         controls.Controls.Add(CreateLabeledControl("背景色", backgroundColorButton));
         controls.Controls.Add(CreateLabeledControl("背景显示", transparentBackgroundCheckBox));
+        controls.Controls.Add(CreateLabeledControl("全局开关热键", toggleHotkeyBox));
         controls.Controls.Add(CreateLabeledControl("文字色", textColorButton));
         controls.Controls.Add(CreateLabeledControl("字号", fontSizeInput));
         controls.Controls.Add(CreateLabeledControl("透明度 %", opacityInput));
@@ -233,6 +255,26 @@ public partial class ConfigForm : Form
         container.Controls.Add(group);
         UpdateOverlayPreview();
         return container;
+    }
+
+    private void ToggleHotkeyBox_KeyDown(object? sender, KeyEventArgs e)
+    {
+        e.SuppressKeyPress = true;
+        e.Handled = true;
+        if (!ShortcutKeyFormatter.TryFormat(e.KeyData, out string shortcut))
+        {
+            return;
+        }
+
+        if (!GlobalHotkey.TryParse(shortcut, out _))
+        {
+            statusLabel.Text = "全局开关热键需要包含 Ctrl、Alt 或 Shift";
+            return;
+        }
+
+        updatedToggleDisplayHotkey = shortcut;
+        toggleHotkeyBox.Text = shortcut;
+        statusLabel.Text = $"全局开关热键已设为 {shortcut}";
     }
 
     private static Control CreateLabeledControl(string labelText, Control control)
@@ -463,11 +505,29 @@ public partial class ConfigForm : Form
             FillWeight = 66
         };
         shortcutsColumn.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        var enabledColumn = new DataGridViewCheckBoxColumn
+        {
+            Name = "Enabled",
+            HeaderText = "显示",
+            Width = 68,
+            AutoSizeMode = DataGridViewAutoSizeColumnMode.None,
+            TrueValue = true,
+            FalseValue = false
+        };
+        enabledColumn.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
         grid.Columns.Add(processColumn);
         grid.Columns.Add(shortcutsColumn);
+        grid.Columns.Add(enabledColumn);
         grid.RowsAdded += (_, _) => UpdateStatus();
         grid.RowsRemoved += (_, _) => UpdateStatus();
         grid.EditingControlShowing += Grid_EditingControlShowing;
+        grid.CurrentCellDirtyStateChanged += (_, _) =>
+        {
+            if (grid.IsCurrentCellDirty && grid.CurrentCell?.ColumnIndex == 2)
+            {
+                grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
+            }
+        };
         return grid;
     }
 
@@ -582,13 +642,14 @@ public partial class ConfigForm : Form
     {
         foreach ((string processName, string tips) in data.OrderBy(pair => pair.Key))
         {
-            grid.Rows.Add(processName, tips);
+            bool enabled = !updatedDisabledProcesses.Contains(processName);
+            grid.Rows.Add(processName, tips, enabled);
         }
     }
 
     private void AddRow_Click(object? sender, EventArgs e)
     {
-        int rowIndex = grid.Rows.Add(string.Empty, string.Empty);
+        int rowIndex = grid.Rows.Add(string.Empty, string.Empty, true);
         grid.CurrentCell = grid.Rows[rowIndex].Cells[0];
         grid.BeginEdit(true);
     }
@@ -618,7 +679,7 @@ public partial class ConfigForm : Form
                 continue;
             }
 
-            int rowIndex = grid.Rows.Add(processName, string.Empty);
+            int rowIndex = grid.Rows.Add(processName, string.Empty, true);
             firstAddedRowIndex = firstAddedRowIndex < 0 ? rowIndex : firstAddedRowIndex;
             addedCount++;
         }
@@ -674,22 +735,28 @@ public partial class ConfigForm : Form
     private void SaveButton_Click(object? sender, EventArgs e)
     {
         grid.EndEdit();
-        if (!TryCollectData(out Dictionary<string, string> data, out string errorMessage))
+        if (!TryCollectData(
+            out Dictionary<string, string> data,
+            out HashSet<string> disabledProcesses,
+            out string errorMessage))
         {
             MessageBox.Show(errorMessage, "请检查配置", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
         updatedData = data;
+        updatedDisabledProcesses = disabledProcesses;
         DialogResult = DialogResult.OK;
         Close();
     }
 
     private bool TryCollectData(
         out Dictionary<string, string> data,
+        out HashSet<string> disabledProcesses,
         out string errorMessage)
     {
         data = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        disabledProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (DataGridViewRow row in grid.Rows)
         {
             row.ErrorText = string.Empty;
@@ -725,6 +792,12 @@ public partial class ConfigForm : Form
                 row.ErrorText = "应用进程名重复。";
                 errorMessage = $"进程名“{normalizedName}”重复，请合并后再保存。";
                 return false;
+            }
+
+            bool enabled = row.Cells[2].Value is not false;
+            if (!enabled)
+            {
+                disabledProcesses.Add(normalizedName);
             }
         }
 
@@ -769,6 +842,16 @@ public partial class ConfigForm : Form
     {
         UpdateOverlayStyleFromControls();
         return overlayStyle.Clone();
+    }
+
+    public HashSet<string> GetUpdatedDisabledProcesses()
+    {
+        return new HashSet<string>(updatedDisabledProcesses, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public string GetUpdatedToggleDisplayHotkey()
+    {
+        return updatedToggleDisplayHotkey;
     }
 
     protected override void Dispose(bool disposing)

@@ -9,13 +9,13 @@
 命令：
 
 ```text
-dotnet test QuickKeyTips.sln --no-restore --configuration Debug
+dotnet test QuickKeyTips.sln --no-restore --configuration Debug -p:SelfContained=false -p:UseAppHost=false
 ```
 
 最终结果：
 
 ```text
-失败: 0，通过: 17，已跳过: 0，总计: 17
+失败: 0，通过: 28，已跳过: 0，总计: 28
 ```
 
 覆盖范围：
@@ -33,6 +33,19 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 11. 配置窗体接受并返回样式，相关窗口均设置启动程序图标。
 12. 透明背景配置可持久化，旧配置默认关闭，并可在覆盖层中启用后再次关闭。
 13. 透明背景文字进行位图逐像素扫描，不允许出现透明色与文字色之外的抗锯齿混合杂色。
+14. 全局开关热键支持组合键、数字键、数字小键盘和 OEM 键解析，拒绝无修饰键及重复修饰键。
+15. 禁用进程和全局热键可完成 JSON 往返，旧配置及无效热键使用明确默认值。
+16. 配置中心加载“显示”复选列、禁用进程状态和全局开关热键。
+
+## Debug 构建
+
+命令：
+
+```text
+dotnet build QuickKeyTips/QuickKeyTips.csproj --no-restore --configuration Debug -p:BaseOutputPath=artifacts/debug-bin/
+```
+
+结果：0 警告、0 错误；生成可执行文件 `artifacts/debug-bin/Debug/net8.0-windows/win-x64/QuickKeyTips.exe`。
 
 ## Release 构建
 

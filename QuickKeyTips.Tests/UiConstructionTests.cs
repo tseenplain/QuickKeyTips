@@ -2,7 +2,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Threading;
+using System.Windows.Forms;
 
 namespace QuickKeyTips.Tests;
 
@@ -25,7 +27,9 @@ public sealed class UiConstructionTests
                         FontSize = 13F,
                         Margin = 28,
                         TransparentBackground = true
-                    });
+                    },
+                    new[] { "notepad.exe" },
+                    "Ctrl+Shift+K");
                 using var processPickerForm = new ProcessPickerForm();
                 using var overlayForm = new TestOverlayForm();
 
@@ -36,6 +40,11 @@ public sealed class UiConstructionTests
                 Assert.AreEqual(13F, configForm.GetUpdatedOverlayStyle().FontSize);
                 Assert.AreEqual(28, configForm.GetUpdatedOverlayStyle().Margin);
                 Assert.IsTrue(configForm.GetUpdatedOverlayStyle().TransparentBackground);
+                Assert.IsTrue(configForm.GetUpdatedDisabledProcesses().Contains("notepad.exe"));
+                Assert.AreEqual("Ctrl+Shift+K", configForm.GetUpdatedToggleDisplayHotkey());
+                DataGridView grid = FindControl<DataGridView>(configForm);
+                Assert.AreEqual("Enabled", grid.Columns[2].Name);
+                Assert.AreEqual(false, grid.Rows[0].Cells[2].Value);
                 Assert.AreEqual("选择本地运行进程", processPickerForm.Text);
                 Assert.IsTrue(processPickerForm.Controls.Count > 0);
                 Assert.IsNotNull(processPickerForm.Icon);
@@ -61,6 +70,36 @@ public sealed class UiConstructionTests
         {
             throw capturedException;
         }
+    }
+
+    private static TControl FindControl<TControl>(Control parent)
+        where TControl : Control
+    {
+        TControl? match = parent.Controls
+            .Cast<Control>()
+            .Select(control => control as TControl ?? FindControlOrDefault<TControl>(control))
+            .FirstOrDefault(control => control is not null);
+        return match ?? throw new AssertFailedException($"未找到控件 {typeof(TControl).Name}。");
+    }
+
+    private static TControl? FindControlOrDefault<TControl>(Control parent)
+        where TControl : Control
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (child is TControl match)
+            {
+                return match;
+            }
+
+            TControl? nested = FindControlOrDefault<TControl>(child);
+            if (nested is not null)
+            {
+                return nested;
+            }
+        }
+
+        return null;
     }
 
     private static void AssertTransparentRenderingContainsNoBlendedColor(OverlayForm overlayForm)

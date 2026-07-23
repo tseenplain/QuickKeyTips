@@ -153,12 +153,35 @@ public sealed class ShortcutConfigManager
 
     private static QuickKeyTipsSettings Normalize(QuickKeyTipsSettings settings)
     {
+        Dictionary<string, string> shortcuts = NormalizeShortcuts(
+            settings.Shortcuts ?? new Dictionary<string, string>());
         return new QuickKeyTipsSettings
         {
-            Shortcuts = NormalizeShortcuts(
-                settings.Shortcuts ?? new Dictionary<string, string>()),
+            Shortcuts = shortcuts,
+            DisabledProcesses = NormalizeDisabledProcesses(
+                settings.DisabledProcesses,
+                shortcuts),
+            ToggleDisplayHotkey = NormalizeToggleDisplayHotkey(settings.ToggleDisplayHotkey),
             OverlayStyle = (settings.OverlayStyle ?? new OverlayStyleSettings()).Normalize()
         };
+    }
+
+    private static HashSet<string> NormalizeDisabledProcesses(
+        IEnumerable<string>? disabledProcesses,
+        IReadOnlyDictionary<string, string> shortcuts)
+    {
+        return (disabledProcesses ?? Array.Empty<string>())
+            .Where(processName => !string.IsNullOrWhiteSpace(processName))
+            .Select(NormalizeProcessName)
+            .Where(shortcuts.ContainsKey)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static string NormalizeToggleDisplayHotkey(string? shortcut)
+    {
+        return GlobalHotkey.TryParse(shortcut, out _)
+            ? shortcut!.Trim()
+            : QuickKeyTipsSettings.DefaultToggleDisplayHotkey;
     }
 
     private static Dictionary<string, string> NormalizeShortcuts(

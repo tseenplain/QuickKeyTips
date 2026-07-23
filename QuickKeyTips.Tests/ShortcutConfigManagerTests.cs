@@ -82,6 +82,8 @@ public sealed class ShortcutConfigManagerTests
         var input = new QuickKeyTipsSettings
         {
             Shortcuts = new Dictionary<string, string> { ["Editor"] = "Ctrl+Shift+S" },
+            DisabledProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Editor" },
+            ToggleDisplayHotkey = "Ctrl+Shift+K",
             OverlayStyle = new OverlayStyleSettings
             {
                 BackgroundColor = "#123456",
@@ -98,6 +100,8 @@ public sealed class ShortcutConfigManagerTests
         QuickKeyTipsSettings result = manager.LoadSettings();
 
         Assert.AreEqual("Ctrl+Shift+S", result.Shortcuts["EDITOR.EXE"]);
+        Assert.IsTrue(result.DisabledProcesses.Contains("EDITOR.EXE"));
+        Assert.AreEqual("Ctrl+Shift+K", result.ToggleDisplayHotkey);
         Assert.AreEqual("#123456", result.OverlayStyle.BackgroundColor);
         Assert.IsTrue(result.OverlayStyle.TransparentBackground);
         Assert.AreEqual("#FEDCBA", result.OverlayStyle.TextColor);
@@ -119,6 +123,23 @@ public sealed class ShortcutConfigManagerTests
         Assert.AreEqual(OverlayStyleSettings.DefaultBackgroundColor, result.OverlayStyle.BackgroundColor);
         Assert.AreEqual(OverlayStyleSettings.DefaultTextColor, result.OverlayStyle.TextColor);
         Assert.IsFalse(result.OverlayStyle.TransparentBackground);
+        Assert.AreEqual(0, result.DisabledProcesses.Count);
+        Assert.AreEqual(QuickKeyTipsSettings.DefaultToggleDisplayHotkey, result.ToggleDisplayHotkey);
+    }
+
+    [TestMethod]
+    public void LoadSettings_WhenHotkeyIsInvalid_UsesDefaultHotkey()
+    {
+        var manager = new ShortcutConfigManager(temporaryDirectory);
+        manager.Save(new QuickKeyTipsSettings
+        {
+            Shortcuts = new Dictionary<string, string> { ["editor"] = "Ctrl+S" },
+            ToggleDisplayHotkey = "invalid"
+        });
+
+        QuickKeyTipsSettings result = manager.LoadSettings();
+
+        Assert.AreEqual(QuickKeyTipsSettings.DefaultToggleDisplayHotkey, result.ToggleDisplayHotkey);
     }
 
     [TestMethod]
