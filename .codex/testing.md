@@ -9,13 +9,13 @@
 命令：
 
 ```text
-dotnet test QuickKeyTips.sln --no-restore --configuration Debug -p:SelfContained=false -p:UseAppHost=false
+dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 ```
 
 最终结果：
 
 ```text
-失败: 0，通过: 31，已跳过: 0，总计: 31
+失败: 0，通过: 37，已跳过: 0，总计: 37
 ```
 
 覆盖范围：
@@ -39,6 +39,9 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug -p:SelfContained
 17. 常用全局热键候选覆盖 Ctrl、Alt、Shift、Win 及其组合，且不重复。
 18. 指定 JSON 配置可导入并沿用进程名、热键和旧格式规范化。
 19. 配置中心包含三个指定分页，以及“文件 → 导入配置”和“帮助 → 关于”。
+20. OpenArk pack(1) 热键响应可解析进程、HWND、修饰键、VK、ID、PID、TID 和内核对象字段。
+21. OpenArk 修饰键和虚拟键可格式化为与现有配置一致的快捷键文本。
+22. 截断响应和超过 1024 项的异常响应会被拒绝；设置页显示真实枚举所需的六个结果列。
 
 ## Debug 构建
 

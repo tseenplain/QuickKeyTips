@@ -5,7 +5,7 @@
 
 ## 结论
 
-本次修改通过本地自动验证：Debug 测试 31/31 通过，默认 Debug 构建 0 警告、0 错误，`git diff --check` 未发现空白错误。
+本次修改通过本地自动验证：Debug 测试 37/37 通过，默认 Debug 构建 0 警告、0 错误，`git diff --check` 未发现空白错误。
 
 ## 验收映射
 
@@ -23,6 +23,8 @@
 | 全局启停及可配置系统热键 | `GlobalHotkey.cs`、`MainForm.cs`、`GlobalHotkeyTests.cs` |
 | 单进程启用或禁用显示 | `ConfigForm.cs` 显示列、`disabledProcesses` 配置往返与 UI 测试 |
 | 获取常用系统全局快捷键占用 | `GlobalHotkeyScanner.cs`、候选组合测试、全局快捷键分页 |
+| OpenArkDrv 真实枚举与自动降级 | `OpenArkHotkeyEnumerator.cs`、`GlobalHotkeyScanner.Scan`、OpenArk 响应解析测试 |
+| 显示热键进程归属和来源 | `ConfigForm.cs` 六列表格、`UiConstructionTests.cs` |
 | 设置界面分页 | `ConfigForm.cs` 三个 `TabPage`、`UiConstructionTests.cs` |
 | 文件导入与帮助关于菜单 | `ShortcutConfigManager.LoadSettingsFromFile`、菜单 UI 与导入测试 |
 | 托盘勾选表示启用 | `MainForm.UpdateDisplayToggleMenu` |
@@ -31,4 +33,4 @@
 
 ## 未执行项
 
-未接入 CI，也未委托人工验证。真实多显示器桌面交互及系统热键扫描列表未录屏；候选生成、配置导入、菜单分页和 STA UI 构造测试覆盖关键自动化断言。旧实例已按用户指令退出，`artifacts` 已删除，默认 Debug 输出已完整构建。
+未接入 CI，也未委托人工验证。当前机器未加载 OpenArkDrv，因此未执行真实内核热键表集成测试；二进制协议解析、异常边界、降级路径依赖和 STA UI 构造均由本地自动测试覆盖。旧实例已按用户指令退出，不生成 `artifacts`，默认 Debug 输出已完整构建。

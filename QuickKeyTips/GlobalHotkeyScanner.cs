@@ -5,8 +5,28 @@ using System.Windows.Forms;
 
 namespace QuickKeyTips;
 
+public enum GlobalHotkeyScanMode
+{
+    OpenArkDriver,
+    RegistrationProbe
+}
+
+public sealed record GlobalHotkeyScanItem(
+    string Shortcut,
+    string ProcessName,
+    uint? ProcessId,
+    uint? ThreadId,
+    uint? WindowHandle,
+    string Source);
+
+public sealed record GlobalHotkeyScanResult(
+    GlobalHotkeyScanMode Mode,
+    IReadOnlyList<GlobalHotkeyScanItem> Items,
+    int CandidateCount,
+    string Detail);
+
 /// <summary>
-/// Windows 不提供已注册热键枚举接口，通过短暂注册探测常用组合键是否已被占用。
+/// 优先通过已加载的 OpenArkDrv 枚举系统热键，驱动不可用时降级为常用组合键占用探测。
 /// </summary>
 public static class GlobalHotkeyScanner
 {
@@ -54,6 +74,52 @@ public static class GlobalHotkeyScanner
             .SelectMany(modifier => keyNames.Select(keyName => $"{modifier}+{keyName}"))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
+
+    public static GlobalHotkeyScanResult Scan(IntPtr windowHandle)
+    {
+        if (OpenArkHotkeyEnumerator.TryEnumerate(out IReadOnlyList<OpenArkHotkeyEntry> entries, out string reason))
+        {
+            GlobalHotkeyScanItem[] items = entries
+                .Select(entry => new GlobalHotkeyScanItem(
+                    OpenArkHotkeyEnumerator.FormatShortcut(entry.Modifiers, entry.VirtualKey),
+                    entry.ProcessName,
+                    entry.ProcessId,
+                    entry.ThreadId,
+                    entry.WindowHandle,
+                    "OpenArkDrv 枚举"))
+                .DistinctBy(item => new
+                {
+                    item.Shortcut,
+                    item.ProcessId,
+                    item.ThreadId,
+                    item.WindowHandle
+                })
+                .OrderBy(item => item.Shortcut, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(item => item.ProcessId)
+                .ToArray();
+            return new GlobalHotkeyScanResult(
+                GlobalHotkeyScanMode.OpenArkDriver,
+                items,
+                0,
+                "已通过 OpenArkDrv 读取 win32k 热键表。结果包含驱动可识别的注册进程信息。");
+        }
+
+        IReadOnlyList<string> unavailable = FindUnavailableCommonShortcuts(windowHandle);
+        GlobalHotkeyScanItem[] fallbackItems = unavailable
+            .Select(shortcut => new GlobalHotkeyScanItem(
+                shortcut,
+                "系统或其他程序",
+                null,
+                null,
+                null,
+                "注册探测"))
+            .ToArray();
+        return new GlobalHotkeyScanResult(
+            GlobalHotkeyScanMode.RegistrationProbe,
+            fallbackItems,
+            GetCommonCandidates().Count,
+            $"{reason}；已自动降级为常用组合键占用探测，无法确定占用进程。");
     }
 
     public static IReadOnlyList<string> FindUnavailableCommonShortcuts(IntPtr windowHandle)

@@ -61,6 +61,10 @@ public sealed class UiConstructionTests
                 DataGridView grid = FindControl<DataGridView>(configForm);
                 Assert.AreEqual("Enabled", grid.Columns[2].Name);
                 Assert.AreEqual(false, grid.Rows[0].Cells[2].Value);
+                ListView hotkeyList = FindControl<ListView>(configForm);
+                CollectionAssert.AreEqual(
+                    new[] { "快捷键", "进程", "PID", "TID", "窗口句柄", "获取方式" },
+                    hotkeyList.Columns.Cast<ColumnHeader>().Select(column => column.Text).ToArray());
                 Assert.AreEqual("选择本地运行进程", processPickerForm.Text);
                 Assert.IsTrue(processPickerForm.Controls.Count > 0);
                 Assert.IsNotNull(processPickerForm.Icon);

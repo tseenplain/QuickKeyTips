@@ -8,16 +8,21 @@
     "configurationUi": "QuickKeyTips/ConfigForm.cs",
     "project": "QuickKeyTips/QuickKeyTips.csproj"
   },
-  "stack": ["C#", ".NET 8", "Windows Forms", "Win32 user32"],
-  "originalFlow": "300ms Timer -> GetForegroundWindow -> process-name dictionary -> overlay",
-  "testsBeforeChange": "无测试项目",
+  "currentTask": "参考 OpenArk 完善当前系统全局热键获取功能",
+  "hotkeyLocation": {
+    "scanner": "QuickKeyTips/GlobalHotkeyScanner.cs",
+    "registration": "QuickKeyTips/GlobalHotkey.cs",
+    "configurationUi": "QuickKeyTips/ConfigForm.cs",
+    "tests": "QuickKeyTips.Tests/GlobalHotkeyScannerTests.cs"
+  },
+  "stack": ["C#", ".NET 8", "Windows Forms", "Win32 user32", "可选 OpenArkDrv DeviceIoControl"],
+  "originalFlow": "预定义常用组合 -> RegisterHotKey 临时注册 -> 列出注册失败项",
+  "testsBeforeChange": "31 项本地 Debug 测试",
   "observations": [
-    "覆盖层缺少真正的非激活窗口样式",
-    "配置使用不稳定的相对路径且错误时覆盖原文件",
-    "进程名匹配区分大小写",
-    "提示固定在主显示器",
-    "轮询期间重复更新 UI 且 Process 未显式释放",
-    "原始构建存在 11 个 nullable 警告"
+    "Windows 没有公开的完整全局热键枚举 API",
+    "现有 RegisterHotKey 探测只能覆盖候选集合，不能返回占用进程",
+    "OpenArk 通过内核驱动扫描 win32k 内部热键表，依赖未公开结构和系统版本",
+    "项目不应捆绑、安装或加载第三方内核驱动，必须保留无驱动降级路径"
   ],
   "sufficiency": {
     "interfaceContractKnown": true,

@@ -86,3 +86,13 @@
 - 托盘菜单“启用快捷键提示”的勾选状态改为与实际显示启用状态一致。
 - 新增候选组合、Win 热键、导入配置、分页和菜单结构测试；最终 Debug 测试 31/31 通过。
 - 默认 Debug 构建输出 `QuickKeyTips/bin/Debug/net8.0-windows/win-x64/QuickKeyTips.exe`，0 警告、0 错误。
+
+## 完善：参考 OpenArk 获取系统全局热键
+
+- 当前会话未提供 `sequential-thinking`、`shrimp-task-manager`、`code-index`、Exa 和浏览器控制工具；分别降级为显式分析、计划工具、`rg` 与 GitHub 公共 API / Raw 源码，并保留原因记录。
+- 研究用户指定的 `tseenplain/OpenArk` 及其上游实现，确认其通过 OpenArkDrv 扫描 `win32k(full).sys` 内部热键表，而非公开 Win32 枚举 API。
+- 核对 `HOTKEY_ITEM` 的 pack(1) 96 字节布局、`IOCTL_ARK_HOTKEY`、枚举操作和 Alt 占位热键定位流程。
+- 新增可选 OpenArkDrv 兼容读取器：仅连接已加载驱动并执行枚举，不安装、启动、停止或捆绑驱动；校验响应大小、数量和截断数据，并始终注销占位热键。
+- 重构扫描结果为真实枚举 / 注册探测两种模式；无驱动、拒绝访问或协议异常时自动降级，界面准确显示来源和能力边界。
+- 设置页新增进程、PID、TID、窗口句柄、获取方式列；真实枚举结果去重排序，降级结果明确无法确定占用进程。
+- 新增 OpenArk 响应解析、组合键格式化、异常边界和 UI 列测试；首次 Debug 测试 37/37 通过。

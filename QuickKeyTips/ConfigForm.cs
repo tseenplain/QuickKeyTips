@@ -232,7 +232,7 @@ public partial class ConfigForm : Form
         var group = new GroupBox
         {
             Dock = DockStyle.Fill,
-            Text = "系统全局快捷键占用",
+            Text = "系统全局快捷键",
             Font = Control.DefaultFont,
             Padding = new Padding(12, 8, 12, 10)
         };
@@ -245,7 +245,7 @@ public partial class ConfigForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var scanButton = CreatePrimaryButton("扫描常用全局快捷键");
+        var scanButton = CreatePrimaryButton("获取系统全局快捷键");
         scanButton.AutoSize = true;
         scanButton.Click += ScanGlobalHotkeys_Click;
         var buttonFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
@@ -254,7 +254,7 @@ public partial class ConfigForm : Form
         {
             AutoSize = true,
             ForeColor = Color.FromArgb(100, 116, 139),
-            Text = "Windows 不提供完整枚举接口，此处通过注册探测常用组合键。",
+            Text = "优先使用已加载的 OpenArkDrv 真实枚举；不可用时自动降级为占用探测。",
             Margin = new Padding(10, 7, 0, 0)
         });
         hotkeyScanStatusLabel = new Label
@@ -272,8 +272,12 @@ public partial class ConfigForm : Form
             GridLines = true,
             HeaderStyle = ColumnHeaderStyle.Nonclickable
         };
-        occupiedHotkeysList.Columns.Add("快捷键", 180);
-        occupiedHotkeysList.Columns.Add("占用状态", 300);
+        occupiedHotkeysList.Columns.Add("快捷键", 155);
+        occupiedHotkeysList.Columns.Add("进程", 160);
+        occupiedHotkeysList.Columns.Add("PID", 75);
+        occupiedHotkeysList.Columns.Add("TID", 75);
+        occupiedHotkeysList.Columns.Add("窗口句柄", 110);
+        occupiedHotkeysList.Columns.Add("获取方式", 125);
         layout.Controls.Add(buttonFlow, 0, 0);
         layout.Controls.Add(hotkeyScanStatusLabel, 0, 1);
         layout.Controls.Add(occupiedHotkeysList, 0, 2);
@@ -426,22 +430,30 @@ public partial class ConfigForm : Form
         UseWaitCursor = true;
         try
         {
-            IReadOnlyList<string> unavailable =
-                GlobalHotkeyScanner.FindUnavailableCommonShortcuts(Handle);
+            GlobalHotkeyScanResult result = GlobalHotkeyScanner.Scan(Handle);
             occupiedHotkeysList.BeginUpdate();
             occupiedHotkeysList.Items.Clear();
-            foreach (string shortcut in unavailable)
+            foreach (GlobalHotkeyScanItem item in result.Items)
             {
-                string status = shortcut.Equals(
+                string source = item.Shortcut.Equals(
                     updatedToggleDisplayHotkey,
                     StringComparison.OrdinalIgnoreCase)
-                    ? "当前设置（已占用）"
-                    : "系统或其他程序占用";
-                occupiedHotkeysList.Items.Add(new ListViewItem(new[] { shortcut, status }));
+                    ? $"{item.Source}（当前设置）"
+                    : item.Source;
+                occupiedHotkeysList.Items.Add(new ListViewItem(new[]
+                {
+                    item.Shortcut,
+                    item.ProcessName,
+                    item.ProcessId?.ToString() ?? string.Empty,
+                    item.ThreadId?.ToString() ?? string.Empty,
+                    item.WindowHandle is uint windowHandle ? $"0x{windowHandle:X8}" : string.Empty,
+                    source
+                }));
             }
 
-            hotkeyScanStatusLabel.Text =
-                $"已探测 {GlobalHotkeyScanner.GetCommonCandidates().Count} 个常用组合，发现 {unavailable.Count} 个不可用。";
+            hotkeyScanStatusLabel.Text = result.Mode == GlobalHotkeyScanMode.OpenArkDriver
+                ? $"已枚举 {result.Items.Count} 个系统全局快捷键。{result.Detail}"
+                : $"已探测 {result.CandidateCount} 个常用组合，发现 {result.Items.Count} 个不可用。{result.Detail}";
         }
         finally
         {

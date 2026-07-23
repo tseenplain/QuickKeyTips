@@ -27,6 +27,16 @@
 - 相关能力：Shortcut Guide 等 Windows 原生生产力工具。
 - 借鉴点：覆盖层应服务当前任务而不是抢占焦点；设置入口、状态反馈和 Windows 原生视觉保持一致。
 
+### OpenArk
+
+- 仓库：https://github.com/tseenplain/OpenArk
+- Fork 上游：https://github.com/yyl-20020115/OpenArk
+- 原始项目：https://github.com/BlackINT3/OpenArk
+- 许可证：LGPL-2.1 / LGPL-3.0（源码文件许可头）
+- 相关实现：`src/OpenArkDrv/kwingui/ops-hotkey/ops-hotkey.cpp`、`src/OpenArkDrv/arkdrv-api/api-wingui/api-wingui.cpp`。
+- 机制：用户态先注册一组 Alt 占位热键，内核驱动据此在 `win32k.sys` 或 `win32kfull.sys` 数据段定位内部热键表，再返回修饰键、虚拟键、PID、TID、HWND 和进程名。
+- 取舍：Windows 没有公开的完整枚举 API；OpenArk 方案能提供进程归属，但依赖管理员加载的内核驱动及未公开、可能随系统版本变化的结构。
+
 ## 在本项目中的落地
 
 本次没有复制上述项目代码，仅采用通用交互模式：
@@ -36,6 +46,7 @@
 3. 配置中心采用“标题说明—文件位置—编辑工具—数据表格—状态与保存”的层次。
 4. 配置文件位置和保存结果对用户可见，保存前执行重复项和空值校验。
 5. 保持 WinForms 和 .NET 标准库，不引入额外 UI 依赖或许可证维护面。
+6. 不复制、不捆绑 OpenArk 驱动源码，仅在用户已经加载兼容 OpenArkDrv 时读取其设备协议；不可用时保留 Win32 注册探测降级路径。
 
 ## 检索说明
 
