@@ -32,6 +32,7 @@ public sealed class ProcessPickerForm : Form
     private void CreateControls()
     {
         Text = "选择本地运行进程";
+        Icon = AppIconProvider.ApplicationIcon;
         StartPosition = FormStartPosition.CenterParent;
         MinimumSize = new Size(620, 460);
         Size = new Size(760, 560);

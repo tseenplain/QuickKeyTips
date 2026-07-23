@@ -18,16 +18,22 @@ public sealed class UiConstructionTests
             {
                 using var configForm = new ConfigForm(
                     new Dictionary<string, string> { ["notepad.exe"] = "Ctrl+S: 保存" },
-                    @"C:\Temp\QuickKeyTips\shortcuts.json");
+                    @"C:\Temp\QuickKeyTips\shortcuts.json",
+                    new OverlayStyleSettings { FontSize = 13F, Margin = 28 });
                 using var processPickerForm = new ProcessPickerForm();
                 using var overlayForm = new TestOverlayForm();
 
                 Assert.AreEqual("QuickKeyTips 配置中心", configForm.Text);
                 Assert.IsTrue(configForm.MinimumSize.Width >= 760);
                 Assert.IsTrue(configForm.Controls.Count > 0);
+                Assert.IsNotNull(configForm.Icon);
+                Assert.AreEqual(13F, configForm.GetUpdatedOverlayStyle().FontSize);
+                Assert.AreEqual(28, configForm.GetUpdatedOverlayStyle().Margin);
                 Assert.AreEqual("选择本地运行进程", processPickerForm.Text);
                 Assert.IsTrue(processPickerForm.Controls.Count > 0);
+                Assert.IsNotNull(processPickerForm.Icon);
                 Assert.IsTrue(overlayForm.DoesShowWithoutActivation);
+                Assert.IsNotNull(overlayForm.Icon);
                 Assert.AreNotEqual(0, overlayForm.ExtendedStyle & 0x08000000);
             }
             catch (Exception ex)

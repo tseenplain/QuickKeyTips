@@ -11,6 +11,8 @@ public partial class OverlayForm : Form
     private const int WsExNoActivate = 0x08000000;
 
     private readonly Label tipsLabel;
+    private OverlayStyleSettings style = new();
+    private Font? configuredFont;
     private string? currentText;
     private Rectangle currentWorkingArea;
 
@@ -19,8 +21,7 @@ public partial class OverlayForm : Form
         FormBorderStyle = FormBorderStyle.None;
         TopMost = true;
         ShowInTaskbar = false;
-        BackColor = Color.FromArgb(24, 27, 34);
-        Opacity = 0.94;
+        Icon = AppIconProvider.ApplicationIcon;
         StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.Dpi;
         Padding = new Padding(14, 11, 14, 11);
@@ -28,14 +29,14 @@ public partial class OverlayForm : Form
         tipsLabel = new Label
         {
             AutoSize = true,
-            ForeColor = Color.White,
-            Font = SystemFonts.MessageBoxFont,
+            Font = Control.DefaultFont,
             BackColor = Color.Transparent,
             TextAlign = ContentAlignment.MiddleLeft,
             UseMnemonic = false
         };
 
         Controls.Add(tipsLabel);
+        ApplyStyle(style);
     }
 
     protected override bool ShowWithoutActivation => true;
@@ -48,6 +49,24 @@ public partial class OverlayForm : Form
             parameters.ExStyle |= WsExNoActivate | WsExToolWindow | WsExTransparent;
             return parameters;
         }
+    }
+
+    public void ApplyStyle(OverlayStyleSettings settings)
+    {
+        style = settings.Normalize();
+        BackColor = style.GetBackgroundColor();
+        tipsLabel.ForeColor = style.GetTextColor();
+        Opacity = style.Opacity;
+
+        tipsLabel.Font = Control.DefaultFont;
+        configuredFont?.Dispose();
+        configuredFont = new Font(
+            Control.DefaultFont.FontFamily,
+            style.FontSize,
+            FontStyle.Regular,
+            GraphicsUnit.Point);
+        tipsLabel.Font = configuredFont;
+        currentText = null;
     }
 
     public void ShowTips(string? text, Rectangle workingArea)
@@ -67,7 +86,10 @@ public partial class OverlayForm : Form
         currentText = text;
         currentWorkingArea = workingArea;
 
-        int maximumTextWidth = Math.Clamp(workingArea.Width / 3, 280, 520);
+        int availableWidth = Math.Max(
+            120,
+            workingArea.Width - (style.Margin * 2) - Padding.Horizontal);
+        int maximumTextWidth = Math.Min(style.MaximumWidth, availableWidth);
         tipsLabel.MaximumSize = new Size(maximumTextWidth, 0);
         tipsLabel.Text = text;
         tipsLabel.Location = new Point(Padding.Left, Padding.Top);
@@ -77,8 +99,8 @@ public partial class OverlayForm : Form
             preferredSize.Width + Padding.Horizontal,
             preferredSize.Height + Padding.Vertical);
         Location = new Point(
-            workingArea.Left + 16,
-            workingArea.Bottom - Height - 16);
+            workingArea.Left + style.Margin,
+            workingArea.Bottom - Height - style.Margin);
 
         if (!Visible)
         {
@@ -94,5 +116,16 @@ public partial class OverlayForm : Form
         {
             Hide();
         }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            tipsLabel.Font = Control.DefaultFont;
+            configuredFont?.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }

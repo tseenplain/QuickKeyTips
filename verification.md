@@ -5,7 +5,7 @@
 
 ## 结论
 
-本次修改通过本地自动验证：Debug 测试 7/7 通过，Release 构建 0 警告、0 错误，`git diff --check` 未发现空白错误。
+本次修改通过本地自动验证：Debug 测试 17/17 通过，Release 构建 0 警告、0 错误，`git diff --check` 未发现空白错误。
 
 ## 验收映射
 
@@ -15,6 +15,9 @@
 | 修改主界面 UI 布局 | `ConfigForm.cs`、`UiConstructionTests.cs` |
 | 改进配置管理 | `ShortcutConfigManager.cs`、`ShortcutConfigManagerTests.cs` |
 | 自动获取和搜索本地进程 | `LocalProcessCatalog.cs`、`ProcessPickerForm.cs`、`LocalProcessCatalogTests.cs` |
+| 左下角提示样式可配置 | `QuickKeyTipsSettings.cs`、`ConfigForm.cs`、`OverlayForm.cs`、配置管理测试 |
+| 手动输入和按键录入可切换 | `ConfigForm.cs`、`ShortcutKeyFormatter.cs`、格式化测试 |
+| 窗口、任务栏和托盘沿用启动图标 | `AppIconProvider.cs`、各窗体构造测试 |
 | 搜寻开源类似工程 | `docs/open-source-research.md` |
 | 本地自动验证 | `.codex/testing.md` |
 

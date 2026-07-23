@@ -74,4 +74,70 @@ public sealed class ShortcutConfigManagerTests
         Assert.AreEqual("notepad.exe", ShortcutConfigManager.NormalizeProcessName(" notepad "));
         Assert.AreEqual("NOTEPAD.EXE", ShortcutConfigManager.NormalizeProcessName("NOTEPAD.EXE"));
     }
+
+    [TestMethod]
+    public void SaveAndLoadSettings_RoundTripsOverlayStyle()
+    {
+        var manager = new ShortcutConfigManager(temporaryDirectory);
+        var input = new QuickKeyTipsSettings
+        {
+            Shortcuts = new Dictionary<string, string> { ["Editor"] = "Ctrl+Shift+S" },
+            OverlayStyle = new OverlayStyleSettings
+            {
+                BackgroundColor = "#123456",
+                TextColor = "#FEDCBA",
+                FontSize = 12.5F,
+                Opacity = 0.8,
+                MaximumWidth = 640,
+                Margin = 24
+            }
+        };
+
+        manager.Save(input);
+        QuickKeyTipsSettings result = manager.LoadSettings();
+
+        Assert.AreEqual("Ctrl+Shift+S", result.Shortcuts["EDITOR.EXE"]);
+        Assert.AreEqual("#123456", result.OverlayStyle.BackgroundColor);
+        Assert.AreEqual("#FEDCBA", result.OverlayStyle.TextColor);
+        Assert.AreEqual(12.5F, result.OverlayStyle.FontSize);
+        Assert.AreEqual(0.8, result.OverlayStyle.Opacity);
+        Assert.AreEqual(640, result.OverlayStyle.MaximumWidth);
+        Assert.AreEqual(24, result.OverlayStyle.Margin);
+    }
+
+    [TestMethod]
+    public void LoadSettings_WhenUsingLegacyDictionary_UsesDefaultOverlayStyle()
+    {
+        var manager = new ShortcutConfigManager(temporaryDirectory);
+        File.WriteAllText(manager.ConfigPath, "{\"legacy\":\"Alt+L\"}");
+
+        QuickKeyTipsSettings result = manager.LoadSettings();
+
+        Assert.AreEqual("Alt+L", result.Shortcuts["LEGACY.EXE"]);
+        Assert.AreEqual(OverlayStyleSettings.DefaultBackgroundColor, result.OverlayStyle.BackgroundColor);
+        Assert.AreEqual(OverlayStyleSettings.DefaultTextColor, result.OverlayStyle.TextColor);
+    }
+
+    [TestMethod]
+    public void OverlayStyleNormalize_ClampsValuesAndRepairsColors()
+    {
+        var input = new OverlayStyleSettings
+        {
+            BackgroundColor = "not-a-color",
+            TextColor = "red",
+            FontSize = 100F,
+            Opacity = 0.1,
+            MaximumWidth = 20,
+            Margin = 999
+        };
+
+        OverlayStyleSettings result = input.Normalize();
+
+        Assert.AreEqual(OverlayStyleSettings.DefaultBackgroundColor, result.BackgroundColor);
+        Assert.AreEqual("#FF0000", result.TextColor);
+        Assert.AreEqual(32F, result.FontSize);
+        Assert.AreEqual(0.3, result.Opacity);
+        Assert.AreEqual(280, result.MaximumWidth);
+        Assert.AreEqual(120, result.Margin);
+    }
 }

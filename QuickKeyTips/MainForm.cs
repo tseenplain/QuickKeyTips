@@ -15,8 +15,7 @@ public partial class MainForm : Form
 
     private NotifyIcon notifyIcon = null!;
     private ContextMenuStrip contextMenu = null!;
-    private Icon? customTrayIcon;
-    private Dictionary<string, string> shortcutMap;
+    private QuickKeyTipsSettings settings;
     private string? lastProcessName;
     private string? lastTips;
     private Rectangle lastWorkingArea;
@@ -25,7 +24,7 @@ public partial class MainForm : Form
     public MainForm()
     {
         configManager = new ShortcutConfigManager();
-        shortcutMap = ShortcutConfigManager.CreateDefaults();
+        settings = ShortcutConfigManager.CreateDefaultSettings();
         overlay = new OverlayForm();
         checkTimer = new System.Windows.Forms.Timer { Interval = 300 };
 
@@ -50,6 +49,7 @@ public partial class MainForm : Form
         Opacity = 0;
         ShowInTaskbar = false;
         Text = "QuickKeyTips";
+        Icon = AppIconProvider.ApplicationIcon;
         WindowState = FormWindowState.Minimized;
         ResumeLayout(false);
     }
@@ -63,10 +63,9 @@ public partial class MainForm : Form
         contextMenu.Items.Add(new ToolStripSeparator());
         contextMenu.Items.Add("退出", null, Exit_Click);
 
-        customTrayIcon = LoadTrayIcon();
         notifyIcon = new NotifyIcon
         {
-            Icon = customTrayIcon ?? SystemIcons.Information,
+            Icon = AppIconProvider.ApplicationIcon,
             Text = "QuickKeyTips 快捷键提示",
             Visible = true,
             ContextMenuStrip = contextMenu
@@ -74,38 +73,26 @@ public partial class MainForm : Form
         notifyIcon.DoubleClick += EditConfig_Click;
     }
 
-    private static Icon? LoadTrayIcon()
-    {
-        try
-        {
-            using var stream = new MemoryStream(Properties.Resources.quick_key);
-            using var icon = new Icon(stream);
-            return (Icon)icon.Clone();
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
-    }
-
     private void ReloadConfiguration(bool showSuccessMessage)
     {
         try
         {
-            shortcutMap = configManager.Load();
+            settings = configManager.LoadSettings();
+            overlay.ApplyStyle(settings.OverlayStyle);
             InvalidateOverlayState();
             if (showSuccessMessage)
             {
                 notifyIcon.ShowBalloonTip(
                     1800,
                     "QuickKeyTips",
-                    $"已重新加载 {shortcutMap.Count} 条快捷键配置。",
+                    $"已重新加载 {settings.Shortcuts.Count} 条快捷键配置。",
                     ToolTipIcon.Info);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            shortcutMap = ShortcutConfigManager.CreateDefaults();
+            settings = ShortcutConfigManager.CreateDefaultSettings();
+            overlay.ApplyStyle(settings.OverlayStyle);
             InvalidateOverlayState();
             MessageBox.Show(
                 $"无法加载配置，将临时使用默认值。\n\n{ex.Message}\n\n原配置不会被覆盖。",
@@ -118,7 +105,7 @@ public partial class MainForm : Form
     private void CheckActiveWindow(object? sender, EventArgs e)
     {
         if (!ForegroundWindowTracker.TryGetCurrent(out ForegroundWindowInfo activeWindow) ||
-            !shortcutMap.TryGetValue(activeWindow.ProcessName, out string? tips) ||
+            !settings.Shortcuts.TryGetValue(activeWindow.ProcessName, out string? tips) ||
             string.IsNullOrWhiteSpace(tips))
         {
             if (lastProcessName is not null)
@@ -152,28 +139,34 @@ public partial class MainForm : Form
 
     private void EditConfig_Click(object? sender, EventArgs e)
     {
-        var workingData = new Dictionary<string, string>(
-            shortcutMap,
-            StringComparer.OrdinalIgnoreCase);
+        QuickKeyTipsSettings workingSettings = settings.Clone();
         while (true)
         {
-            using var configForm = new ConfigForm(workingData, configManager.ConfigPath);
+            using var configForm = new ConfigForm(
+                workingSettings.Shortcuts,
+                configManager.ConfigPath,
+                workingSettings.OverlayStyle);
             if (configForm.ShowDialog() != DialogResult.OK)
             {
                 return;
             }
 
-            workingData = configForm.GetUpdatedData();
+            workingSettings = new QuickKeyTipsSettings
+            {
+                Shortcuts = configForm.GetUpdatedData(),
+                OverlayStyle = configForm.GetUpdatedOverlayStyle()
+            };
             try
             {
-                configManager.Save(workingData);
-                shortcutMap = workingData;
+                configManager.Save(workingSettings);
+                settings = workingSettings.Clone();
+                overlay.ApplyStyle(settings.OverlayStyle);
                 overlay.HideTips();
                 InvalidateOverlayState();
                 notifyIcon.ShowBalloonTip(
                     1800,
                     "QuickKeyTips",
-                    $"已保存 {shortcutMap.Count} 条快捷键配置。",
+                    $"已保存 {settings.Shortcuts.Count} 条快捷键配置和提示样式。",
                     ToolTipIcon.Info);
                 return;
             }
@@ -243,7 +236,6 @@ public partial class MainForm : Form
             overlay.Dispose();
             notifyIcon.Dispose();
             contextMenu.Dispose();
-            customTrayIcon?.Dispose();
         }
 
         base.Dispose(disposing);

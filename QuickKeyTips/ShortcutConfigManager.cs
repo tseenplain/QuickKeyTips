@@ -1,18 +1,25 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 
 namespace QuickKeyTips;
 
 /// <summary>
-/// 负责快捷键配置的规范化、持久化与默认值创建。
+/// 负责快捷键与提示样式配置的规范化、持久化和旧格式兼容。
 /// </summary>
 public sealed class ShortcutConfigManager
 {
     private const string ConfigFileName = "shortcuts.json";
-    private static readonly JsonSerializerOptions SerializerOptions = new() { WriteIndented = true };
+
+    private static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true
+    };
 
     public ShortcutConfigManager(string? configDirectory = null)
     {
@@ -23,14 +30,15 @@ public sealed class ShortcutConfigManager
     }
 
     public string ConfigDirectory { get; }
+
     public string ConfigPath { get; }
 
-    /// <summary>加载配置；格式错误时保留原文件并向调用方报告异常。</summary>
-    public Dictionary<string, string> Load()
+    /// <summary>加载完整设置；纯字典旧配置会自动映射到新模型。</summary>
+    public QuickKeyTipsSettings LoadSettings()
     {
         if (!File.Exists(ConfigPath))
         {
-            Dictionary<string, string> defaults = CreateDefaults();
+            QuickKeyTipsSettings defaults = CreateDefaultSettings();
             Save(defaults);
             return defaults;
         }
@@ -38,25 +46,66 @@ public sealed class ShortcutConfigManager
         try
         {
             string json = File.ReadAllText(ConfigPath, Encoding.UTF8);
-            Dictionary<string, string>? data = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
-            if (data is null)
+            using JsonDocument document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
             {
-                throw new InvalidDataException("配置内容不能为空。");
+                throw new InvalidDataException("配置根节点必须是 JSON 对象。");
             }
 
-            return Normalize(data);
+            bool isStructuredSettings = document.RootElement
+                .EnumerateObject()
+                .Any(property => property.Name.Equals(
+                    "shortcuts",
+                    StringComparison.OrdinalIgnoreCase));
+
+            QuickKeyTipsSettings settings;
+            if (isStructuredSettings)
+            {
+                settings = JsonSerializer.Deserialize<QuickKeyTipsSettings>(
+                    json,
+                    SerializerOptions) ?? throw new InvalidDataException("配置内容不能为空。");
+            }
+            else
+            {
+                Dictionary<string, string> shortcuts =
+                    JsonSerializer.Deserialize<Dictionary<string, string>>(
+                        json,
+                        SerializerOptions) ?? throw new InvalidDataException("配置内容不能为空。");
+                settings = new QuickKeyTipsSettings { Shortcuts = shortcuts };
+            }
+
+            return Normalize(settings);
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException($"配置文件格式错误，原文件已保留：{ConfigPath}", ex);
+            throw new InvalidDataException(
+                $"配置文件格式错误，原文件已保留：{ConfigPath}",
+                ex);
         }
     }
 
-    /// <summary>使用同目录临时文件保存，避免写入中断留下半个 JSON 文件。</summary>
+    /// <summary>保留原快捷键字典读取接口。</summary>
+    public Dictionary<string, string> Load()
+    {
+        return LoadSettings().Shortcuts;
+    }
+
+    /// <summary>保留原快捷键字典保存接口，使用默认提示样式。</summary>
     public void Save(IReadOnlyDictionary<string, string> data)
     {
+        Save(new QuickKeyTipsSettings
+        {
+            Shortcuts = new Dictionary<string, string>(
+                data,
+                StringComparer.OrdinalIgnoreCase)
+        });
+    }
+
+    /// <summary>使用同目录临时文件保存，避免写入中断留下半个 JSON 文件。</summary>
+    public void Save(QuickKeyTipsSettings settings)
+    {
         Directory.CreateDirectory(ConfigDirectory);
-        Dictionary<string, string> normalized = Normalize(data);
+        QuickKeyTipsSettings normalized = Normalize(settings);
         string json = JsonSerializer.Serialize(normalized, SerializerOptions);
         string temporaryPath = $"{ConfigPath}.{Guid.NewGuid():N}.tmp";
 
@@ -72,6 +121,15 @@ public sealed class ShortcutConfigManager
                 File.Delete(temporaryPath);
             }
         }
+    }
+
+    public static QuickKeyTipsSettings CreateDefaultSettings()
+    {
+        return new QuickKeyTipsSettings
+        {
+            Shortcuts = CreateDefaults(),
+            OverlayStyle = new OverlayStyleSettings()
+        };
     }
 
     public static Dictionary<string, string> CreateDefaults()
@@ -93,7 +151,18 @@ public sealed class ShortcutConfigManager
             : normalized + ".exe";
     }
 
-    private static Dictionary<string, string> Normalize(IEnumerable<KeyValuePair<string, string>> data)
+    private static QuickKeyTipsSettings Normalize(QuickKeyTipsSettings settings)
+    {
+        return new QuickKeyTipsSettings
+        {
+            Shortcuts = NormalizeShortcuts(
+                settings.Shortcuts ?? new Dictionary<string, string>()),
+            OverlayStyle = (settings.OverlayStyle ?? new OverlayStyleSettings()).Normalize()
+        };
+    }
+
+    private static Dictionary<string, string> NormalizeShortcuts(
+        IEnumerable<KeyValuePair<string, string>> data)
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach ((string processName, string tips) in data)
