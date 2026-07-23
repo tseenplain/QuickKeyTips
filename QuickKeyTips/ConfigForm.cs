@@ -152,10 +152,13 @@ public partial class ConfigForm : Form
             Margin = Padding.Empty
         };
         Button addButton = CreateSecondaryButton("＋ 新增应用");
+        Button browseProcessesButton = CreateSecondaryButton("从运行中选择");
         Button deleteButton = CreateSecondaryButton("删除选中");
         addButton.Click += AddRow_Click;
+        browseProcessesButton.Click += BrowseProcesses_Click;
         deleteButton.Click += DeleteSelectedRows_Click;
         actionFlow.Controls.Add(addButton);
+        actionFlow.Controls.Add(browseProcessesButton);
         actionFlow.Controls.Add(deleteButton);
 
         var searchFlow = new FlowLayoutPanel
@@ -317,6 +320,49 @@ public partial class ConfigForm : Form
         int rowIndex = grid.Rows.Add(string.Empty, string.Empty);
         grid.CurrentCell = grid.Rows[rowIndex].Cells[0];
         grid.BeginEdit(true);
+    }
+
+    private void BrowseProcesses_Click(object? sender, EventArgs e)
+    {
+        using var picker = new ProcessPickerForm();
+        if (picker.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        var existingNames = grid.Rows
+            .Cast<DataGridViewRow>()
+            .Where(row => !row.IsNewRow)
+            .Select(row => row.Cells[0].Value?.ToString())
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Select(name => ShortcutConfigManager.NormalizeProcessName(name!))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        int addedCount = 0;
+        int firstAddedRowIndex = -1;
+        foreach (string processName in picker.SelectedProcessNames)
+        {
+            if (!existingNames.Add(processName))
+            {
+                continue;
+            }
+
+            int rowIndex = grid.Rows.Add(processName, string.Empty);
+            firstAddedRowIndex = firstAddedRowIndex < 0 ? rowIndex : firstAddedRowIndex;
+            addedCount++;
+        }
+
+        if (firstAddedRowIndex >= 0)
+        {
+            grid.CurrentCell = grid.Rows[firstAddedRowIndex].Cells[1];
+            grid.Rows[firstAddedRowIndex].Selected = true;
+            grid.BeginEdit(true);
+        }
+
+        int skippedCount = picker.SelectedProcessNames.Count - addedCount;
+        statusLabel.Text = skippedCount > 0
+            ? $"已添加 {addedCount} 个进程，跳过 {skippedCount} 个已有进程"
+            : $"已添加 {addedCount} 个进程，请填写快捷键说明";
     }
 
     private void DeleteSelectedRows_Click(object? sender, EventArgs e)

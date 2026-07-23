@@ -19,11 +19,14 @@ public sealed class UiConstructionTests
                 using var configForm = new ConfigForm(
                     new Dictionary<string, string> { ["notepad.exe"] = "Ctrl+S: 保存" },
                     @"C:\Temp\QuickKeyTips\shortcuts.json");
+                using var processPickerForm = new ProcessPickerForm();
                 using var overlayForm = new TestOverlayForm();
 
                 Assert.AreEqual("QuickKeyTips 配置中心", configForm.Text);
                 Assert.IsTrue(configForm.MinimumSize.Width >= 760);
                 Assert.IsTrue(configForm.Controls.Count > 0);
+                Assert.AreEqual("选择本地运行进程", processPickerForm.Text);
+                Assert.IsTrue(processPickerForm.Controls.Count > 0);
                 Assert.IsTrue(overlayForm.DoesShowWithoutActivation);
                 Assert.AreNotEqual(0, overlayForm.ExtendedStyle & 0x08000000);
             }
