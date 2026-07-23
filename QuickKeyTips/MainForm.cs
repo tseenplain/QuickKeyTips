@@ -47,6 +47,7 @@ namespace QuickKeyTips
             ResumeLayout(false);
         }
 
+        //后台操作
         private void SetupNotifyIcon()
         {
             contextMenu = new ContextMenuStrip();

@@ -14,14 +14,15 @@ namespace QuickKeyTips
         public ConfigForm(Dictionary<string, string> data)
         {
             originalData = new Dictionary<string, string>(data);
-            InitializeComponent();
+            CreateControls(); // ← 不再叫 InitializeComponent
             LoadDataToGrid(originalData);
         }
 
-        private void InitializeComponent()
+        // ✅ 改名为 CreateControls，避免与设计器冲突
+        private void CreateControls()
         {
             this.Text = "快捷键配置";
-            this.Size = new Size(600, 400);
+            this.Size = new Size(600, 450);
             this.StartPosition = FormStartPosition.CenterParent;
             this.MaximizeBox = false;
 
@@ -30,7 +31,8 @@ namespace QuickKeyTips
                 Dock = DockStyle.Fill,
                 AllowUserToAddRows = true,
                 AllowUserToDeleteRows = true,
-                SelectionMode = DataGridViewSelectionMode.FullRowSelect
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                RowHeadersVisible = false
             };
 
             grid.Columns.Add("Process", "进程名 (如 notepad.exe)");
