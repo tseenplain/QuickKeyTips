@@ -18,9 +18,10 @@
 | 左下角提示样式可配置 | `QuickKeyTipsSettings.cs`、`ConfigForm.cs`、`OverlayForm.cs`、配置管理测试 |
 | 手动输入和按键录入可切换 | `ConfigForm.cs`、`ShortcutKeyFormatter.cs`、格式化测试 |
 | 窗口、任务栏和托盘沿用启动图标 | `AppIconProvider.cs`、各窗体构造测试 |
+| 提示背景可完全透明 | `QuickKeyTipsSettings.cs`、`ConfigForm.cs`、`OverlayForm.cs`、配置与 UI 测试 |
 | 搜寻开源类似工程 | `docs/open-source-research.md` |
 | 本地自动验证 | `.codex/testing.md` |
 
 ## 未执行项
 
-未接入 CI，也未委托人工验证。真实多显示器桌面交互未录制；源代码窗口样式检查和 STA UI 构造测试已覆盖关键自动化断言。
+未接入 CI，也未委托人工验证。真实多显示器桌面交互未录制；源代码窗口样式检查和 STA UI 构造测试已覆盖关键自动化断言。测试时运行中的 Debug EXE 保持不变，通过禁用测试 apphost 输出绕开文件锁。

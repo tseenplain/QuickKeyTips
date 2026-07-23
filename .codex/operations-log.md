@@ -31,6 +31,15 @@
 - 初次测试编译发现 MSTest 版本不支持 `ThrowsExactly`，改用 `ThrowsException`。
 - 最终 Debug 测试：5/5 通过。
 - 最终 Release 构建：0 警告、0 错误。
+
+## 后续功能：透明背景
+
+- 在 `OverlayStyleSettings` 增加 `TransparentBackground`，旧配置缺少该字段时默认关闭。
+- 配置中心新增“透明背景”开关；开启时禁用背景色选择，并在预览区展示无背景效果。
+- 覆盖层使用 WinForms 原生 `TransparencyKey` 隐藏背景且保留文字，关闭开关后恢复背景色。
+- 扩展配置往返、旧配置默认值和 STA UI 构造测试，覆盖透明背景启用与关闭切换。
+- 首次 Debug 测试因运行中的 QuickKeyTips 锁定 EXE 未进入测试；改用 `SelfContained=false`、`UseAppHost=false` 后 17/17 通过。
+- Release 构建：0 警告、0 错误。
 - 使用 `git diff --check` 和关键旧实现检索执行提交前审查。
 
 ## 后续功能：本地进程发现与搜索

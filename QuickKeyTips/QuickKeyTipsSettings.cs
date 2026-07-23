@@ -30,6 +30,8 @@ public sealed class OverlayStyleSettings
 
     public string BackgroundColor { get; set; } = DefaultBackgroundColor;
 
+    public bool TransparentBackground { get; set; }
+
     public string TextColor { get; set; } = DefaultTextColor;
 
     public float FontSize { get; set; } = 9F;
@@ -45,6 +47,7 @@ public sealed class OverlayStyleSettings
         return new OverlayStyleSettings
         {
             BackgroundColor = BackgroundColor,
+            TransparentBackground = TransparentBackground,
             TextColor = TextColor,
             FontSize = FontSize,
             Opacity = Opacity,
@@ -58,6 +61,7 @@ public sealed class OverlayStyleSettings
         return new OverlayStyleSettings
         {
             BackgroundColor = NormalizeColor(BackgroundColor, DefaultBackgroundColor),
+            TransparentBackground = TransparentBackground,
             TextColor = NormalizeColor(TextColor, DefaultTextColor),
             FontSize = Math.Clamp(FontSize, 8F, 32F),
             Opacity = Math.Clamp(Opacity, 0.3, 1.0),

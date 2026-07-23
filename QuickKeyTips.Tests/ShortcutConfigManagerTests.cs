@@ -85,6 +85,7 @@ public sealed class ShortcutConfigManagerTests
             OverlayStyle = new OverlayStyleSettings
             {
                 BackgroundColor = "#123456",
+                TransparentBackground = true,
                 TextColor = "#FEDCBA",
                 FontSize = 12.5F,
                 Opacity = 0.8,
@@ -98,6 +99,7 @@ public sealed class ShortcutConfigManagerTests
 
         Assert.AreEqual("Ctrl+Shift+S", result.Shortcuts["EDITOR.EXE"]);
         Assert.AreEqual("#123456", result.OverlayStyle.BackgroundColor);
+        Assert.IsTrue(result.OverlayStyle.TransparentBackground);
         Assert.AreEqual("#FEDCBA", result.OverlayStyle.TextColor);
         Assert.AreEqual(12.5F, result.OverlayStyle.FontSize);
         Assert.AreEqual(0.8, result.OverlayStyle.Opacity);
@@ -116,6 +118,7 @@ public sealed class ShortcutConfigManagerTests
         Assert.AreEqual("Alt+L", result.Shortcuts["LEGACY.EXE"]);
         Assert.AreEqual(OverlayStyleSettings.DefaultBackgroundColor, result.OverlayStyle.BackgroundColor);
         Assert.AreEqual(OverlayStyleSettings.DefaultTextColor, result.OverlayStyle.TextColor);
+        Assert.IsFalse(result.OverlayStyle.TransparentBackground);
     }
 
     [TestMethod]

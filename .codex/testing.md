@@ -31,6 +31,7 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 9. 异常颜色和越界数值会规范化到有效范围。
 10. 组合键、数字键、数字小键盘和 OEM 符号可格式化，单独修饰键不会被录入。
 11. 配置窗体接受并返回样式，相关窗口均设置启动程序图标。
+12. 透明背景配置可持久化，旧配置默认关闭，并可在覆盖层中启用后再次关闭。
 
 ## Release 构建
 
@@ -46,3 +47,4 @@ dotnet build QuickKeyTips.sln --no-restore --configuration Release
 
 - 第一次重构构建：43 个错误，原因是项目未启用隐式 using；补齐显式命名空间后解决。
 - 第一次测试编译：`Assert.ThrowsExactly` 与 MSTest 3.6.4 不兼容；替换为 `Assert.ThrowsException` 后解决。
+- 本次首次 Debug 测试：运行中的 `QuickKeyTips.exe` 锁定 Debug apphost；使用 `-p:SelfContained=false -p:UseAppHost=false` 绕开 EXE 输出后通过，未中断用户进程。

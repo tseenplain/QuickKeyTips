@@ -9,6 +9,7 @@ public partial class OverlayForm : Form
     private const int WsExTransparent = 0x00000020;
     private const int WsExToolWindow = 0x00000080;
     private const int WsExNoActivate = 0x08000000;
+    private static readonly Color TransparentBackgroundKey = Color.FromArgb(255, 0, 255);
 
     private readonly Label tipsLabel;
     private OverlayStyleSettings style = new();
@@ -54,7 +55,16 @@ public partial class OverlayForm : Form
     public void ApplyStyle(OverlayStyleSettings settings)
     {
         style = settings.Normalize();
-        BackColor = style.GetBackgroundColor();
+        if (style.TransparentBackground)
+        {
+            BackColor = TransparentBackgroundKey;
+            TransparencyKey = TransparentBackgroundKey;
+        }
+        else
+        {
+            TransparencyKey = Color.Empty;
+            BackColor = style.GetBackgroundColor();
+        }
         tipsLabel.ForeColor = style.GetTextColor();
         Opacity = style.Opacity;
 

@@ -23,6 +23,7 @@ public partial class ConfigForm : Form
     private Label statusLabel = null!;
     private Button saveButton = null!;
     private Button backgroundColorButton = null!;
+    private CheckBox transparentBackgroundCheckBox = null!;
     private Button textColorButton = null!;
     private NumericUpDown fontSizeInput = null!;
     private NumericUpDown opacityInput = null!;
@@ -182,6 +183,13 @@ public partial class ConfigForm : Form
         };
 
         backgroundColorButton = CreateColorButton(overlayStyle.GetBackgroundColor());
+        transparentBackgroundCheckBox = new CheckBox
+        {
+            AutoSize = true,
+            Text = "透明背景",
+            Checked = overlayStyle.TransparentBackground,
+            Margin = new Padding(2, 6, 0, 0)
+        };
         textColorButton = CreateColorButton(overlayStyle.GetTextColor());
         fontSizeInput = CreateNumberInput(8, 32, (decimal)overlayStyle.FontSize, 0.5M, 1);
         opacityInput = CreateNumberInput(30, 100, (decimal)(overlayStyle.Opacity * 100), 5, 0);
@@ -189,6 +197,7 @@ public partial class ConfigForm : Form
         marginInput = CreateNumberInput(0, 120, overlayStyle.Margin, 2, 0);
 
         backgroundColorButton.Click += (_, _) => PickColor(backgroundColorButton, true);
+        transparentBackgroundCheckBox.CheckedChanged += (_, _) => UpdateOverlayStyleFromControls();
         textColorButton.Click += (_, _) => PickColor(textColorButton, false);
         fontSizeInput.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
         opacityInput.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
@@ -196,6 +205,7 @@ public partial class ConfigForm : Form
         marginInput.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
 
         controls.Controls.Add(CreateLabeledControl("背景色", backgroundColorButton));
+        controls.Controls.Add(CreateLabeledControl("背景显示", transparentBackgroundCheckBox));
         controls.Controls.Add(CreateLabeledControl("文字色", textColorButton));
         controls.Controls.Add(CreateLabeledControl("字号", fontSizeInput));
         controls.Controls.Add(CreateLabeledControl("透明度 %", opacityInput));
@@ -313,6 +323,7 @@ public partial class ConfigForm : Form
 
     private void UpdateOverlayStyleFromControls()
     {
+        overlayStyle.TransparentBackground = transparentBackgroundCheckBox.Checked;
         overlayStyle.FontSize = (float)fontSizeInput.Value;
         overlayStyle.Opacity = (double)opacityInput.Value / 100;
         overlayStyle.MaximumWidth = (int)maximumWidthInput.Value;
@@ -323,8 +334,14 @@ public partial class ConfigForm : Form
 
     private void UpdateOverlayPreview()
     {
-        overlayPreview.BackColor = overlayStyle.GetBackgroundColor();
+        backgroundColorButton.Enabled = !overlayStyle.TransparentBackground;
+        overlayPreview.BackColor = overlayStyle.TransparentBackground
+            ? Color.Transparent
+            : overlayStyle.GetBackgroundColor();
         overlayPreviewLabel.ForeColor = overlayStyle.GetTextColor();
+        overlayPreviewLabel.Text = overlayStyle.TransparentBackground
+            ? "透明背景  ·  Ctrl+S: 保存"
+            : "Ctrl+S: 保存  ·  Ctrl+O: 打开";
         overlayPreviewLabel.Font = Control.DefaultFont;
         overlayPreviewFont?.Dispose();
         overlayPreviewFont = new Font(
