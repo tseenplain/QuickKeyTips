@@ -2,56 +2,97 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace QuickKeyTips
+namespace QuickKeyTips;
+
+public partial class OverlayForm : Form
 {
-    public partial class OverlayForm : Form
+    private const int WsExTransparent = 0x00000020;
+    private const int WsExToolWindow = 0x00000080;
+    private const int WsExNoActivate = 0x08000000;
+
+    private readonly Label tipsLabel;
+    private string? currentText;
+    private Rectangle currentWorkingArea;
+
+    public OverlayForm()
     {
-        private Label label;
+        FormBorderStyle = FormBorderStyle.None;
+        TopMost = true;
+        ShowInTaskbar = false;
+        BackColor = Color.FromArgb(24, 27, 34);
+        Opacity = 0.94;
+        StartPosition = FormStartPosition.Manual;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Padding = new Padding(14, 11, 14, 11);
 
-        public OverlayForm()
+        tipsLabel = new Label
         {
-            this.FormBorderStyle = FormBorderStyle.None;
-            this.TopMost = true;
-            this.ShowInTaskbar = false;
-            this.BackColor = Color.Black;
-            this.Opacity = 0.75;
-            this.StartPosition = FormStartPosition.Manual;
-            this.Size = new Size(300, 100);
+            AutoSize = true,
+            ForeColor = Color.White,
+            Font = SystemFonts.MessageBoxFont,
+            BackColor = Color.Transparent,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
+        };
 
-            label = new Label
-            {
-                ForeColor = Color.White,
-                AutoSize = true,
-                Font = new Font("微软雅黑", 9),
-                TextAlign = ContentAlignment.MiddleLeft,
-                BackColor = Color.Transparent
-            };
+        Controls.Add(tipsLabel);
+    }
 
-            // 防止获得焦点
-            this.SetStyle(ControlStyles.Selectable, false);
-            label.Click += (s, e) => { };
-            this.Controls.Add(label);
-            this.Show();
-            this.Hide(); // 初始隐藏
+    protected override bool ShowWithoutActivation => true;
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            CreateParams parameters = base.CreateParams;
+            parameters.ExStyle |= WsExNoActivate | WsExToolWindow | WsExTransparent;
+            return parameters;
+        }
+    }
+
+    public void ShowTips(string? text, Rectangle workingArea)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            HideTips();
+            return;
         }
 
-        public void SetText(string? text)
+        if (string.Equals(currentText, text, StringComparison.Ordinal) &&
+            currentWorkingArea == workingArea && Visible)
         {
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                this.Hide();
-                return;
-            }
+            return;
+        }
 
-            label.Text = text;
-            label.AutoSize = true;
-            this.Size = new Size(Math.Max(label.Width + 20, 200), label.Height + 10);
+        currentText = text;
+        currentWorkingArea = workingArea;
 
-            // 定位到主屏幕左下角（考虑任务栏）
-            var workingArea = Screen.PrimaryScreen.WorkingArea;
-            this.Location = new Point(10, workingArea.Bottom - this.Height - 10);
+        int maximumTextWidth = Math.Clamp(workingArea.Width / 3, 280, 520);
+        tipsLabel.MaximumSize = new Size(maximumTextWidth, 0);
+        tipsLabel.Text = text;
+        tipsLabel.Location = new Point(Padding.Left, Padding.Top);
 
-            this.Show();
+        Size preferredSize = tipsLabel.GetPreferredSize(new Size(maximumTextWidth, 0));
+        ClientSize = new Size(
+            preferredSize.Width + Padding.Horizontal,
+            preferredSize.Height + Padding.Vertical);
+        Location = new Point(
+            workingArea.Left + 16,
+            workingArea.Bottom - Height - 16);
+
+        if (!Visible)
+        {
+            Show();
+        }
+    }
+
+    public void HideTips()
+    {
+        currentText = null;
+        currentWorkingArea = Rectangle.Empty;
+        if (Visible)
+        {
+            Hide();
         }
     }
 }

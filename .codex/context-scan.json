@@ -1,0 +1,28 @@
+{
+  "date": "2026-07-23",
+  "executor": "Codex",
+  "location": {
+    "entry": "QuickKeyTips/Program.cs",
+    "orchestration": "QuickKeyTips/MainForm.cs",
+    "overlay": "QuickKeyTips/OverlayForm.cs",
+    "configurationUi": "QuickKeyTips/ConfigForm.cs",
+    "project": "QuickKeyTips/QuickKeyTips.csproj"
+  },
+  "stack": ["C#", ".NET 8", "Windows Forms", "Win32 user32"],
+  "originalFlow": "300ms Timer -> GetForegroundWindow -> process-name dictionary -> overlay",
+  "testsBeforeChange": "无测试项目",
+  "observations": [
+    "覆盖层缺少真正的非激活窗口样式",
+    "配置使用不稳定的相对路径且错误时覆盖原文件",
+    "进程名匹配区分大小写",
+    "提示固定在主显示器",
+    "轮询期间重复更新 UI 且 Process 未显式释放",
+    "原始构建存在 11 个 nullable 警告"
+  ],
+  "sufficiency": {
+    "interfaceContractKnown": true,
+    "technologyChoiceKnown": true,
+    "mainRisksKnown": true,
+    "verificationKnown": true
+  }
+}
