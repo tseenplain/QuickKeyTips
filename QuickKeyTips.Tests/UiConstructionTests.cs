@@ -37,6 +37,22 @@ public sealed class UiConstructionTests
                 Assert.IsTrue(configForm.MinimumSize.Width >= 760);
                 Assert.IsTrue(configForm.Controls.Count > 0);
                 Assert.IsNotNull(configForm.Icon);
+                TabControl tabs = FindControl<TabControl>(configForm);
+                CollectionAssert.AreEqual(
+                    new[] { "全局快捷键", "快捷键显示", "快捷键样式" },
+                    tabs.TabPages.Cast<TabPage>().Select(page => page.Text).ToArray());
+                MenuStrip menu = FindControl<MenuStrip>(configForm);
+                CollectionAssert.AreEqual(
+                    new[] { "文件(&F)", "帮助(&H)" },
+                    menu.Items.Cast<ToolStripItem>().Select(item => item.Text).ToArray());
+                var fileMenu = (ToolStripMenuItem)menu.Items[0];
+                Assert.IsTrue(fileMenu.DropDownItems
+                    .Cast<ToolStripItem>()
+                    .Any(item => item.Text?.Contains("导入配置", StringComparison.Ordinal) == true));
+                var helpMenu = (ToolStripMenuItem)menu.Items[1];
+                Assert.IsTrue(helpMenu.DropDownItems
+                    .Cast<ToolStripItem>()
+                    .Any(item => item.Text?.Contains("关于 QuickKeyTips", StringComparison.Ordinal) == true));
                 Assert.AreEqual(13F, configForm.GetUpdatedOverlayStyle().FontSize);
                 Assert.AreEqual(28, configForm.GetUpdatedOverlayStyle().Margin);
                 Assert.IsTrue(configForm.GetUpdatedOverlayStyle().TransparentBackground);

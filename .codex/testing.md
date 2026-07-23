@@ -15,7 +15,7 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug -p:SelfContained
 最终结果：
 
 ```text
-失败: 0，通过: 28，已跳过: 0，总计: 28
+失败: 0，通过: 31，已跳过: 0，总计: 31
 ```
 
 覆盖范围：
@@ -36,16 +36,19 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug -p:SelfContained
 14. 全局开关热键支持组合键、数字键、数字小键盘和 OEM 键解析，拒绝无修饰键及重复修饰键。
 15. 禁用进程和全局热键可完成 JSON 往返，旧配置及无效热键使用明确默认值。
 16. 配置中心加载“显示”复选列、禁用进程状态和全局开关热键。
+17. 常用全局热键候选覆盖 Ctrl、Alt、Shift、Win 及其组合，且不重复。
+18. 指定 JSON 配置可导入并沿用进程名、热键和旧格式规范化。
+19. 配置中心包含三个指定分页，以及“文件 → 导入配置”和“帮助 → 关于”。
 
 ## Debug 构建
 
 命令：
 
 ```text
-dotnet build QuickKeyTips/QuickKeyTips.csproj --no-restore --configuration Debug -p:BaseOutputPath=artifacts/debug-bin/
+dotnet build QuickKeyTips.sln --no-restore --configuration Debug
 ```
 
-结果：0 警告、0 错误；生成可执行文件 `artifacts/debug-bin/Debug/net8.0-windows/win-x64/QuickKeyTips.exe`。
+结果：0 警告、0 错误；生成可执行文件 `QuickKeyTips/bin/Debug/net8.0-windows/win-x64/QuickKeyTips.exe`。
 
 ## Release 构建
 
@@ -62,3 +65,4 @@ dotnet build QuickKeyTips.sln --no-restore --configuration Release
 - 第一次重构构建：43 个错误，原因是项目未启用隐式 using；补齐显式命名空间后解决。
 - 第一次测试编译：`Assert.ThrowsExactly` 与 MSTest 3.6.4 不兼容；替换为 `Assert.ThrowsException` 后解决。
 - 本次首次 Debug 测试：运行中的 `QuickKeyTips.exe` 锁定 Debug apphost；使用 `-p:SelfContained=false -p:UseAppHost=false` 绕开 EXE 输出后通过，未中断用户进程。
+- 本次按用户新约定主动退出旧实例后直接构建默认 Debug 输出，不再生成 `artifacts/debug-bin`。

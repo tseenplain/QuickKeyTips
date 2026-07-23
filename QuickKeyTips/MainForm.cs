@@ -248,9 +248,8 @@ public partial class MainForm : Form
             return;
         }
 
-        string action = displayEnabled ? "暂停快捷键提示" : "启用快捷键提示";
-        displayToggleMenuItem.Text = $"{action} ({settings.ToggleDisplayHotkey})";
-        displayToggleMenuItem.Checked = !displayEnabled;
+        displayToggleMenuItem.Text = $"启用快捷键提示 ({settings.ToggleDisplayHotkey})";
+        displayToggleMenuItem.Checked = displayEnabled;
     }
 
     private bool RegisterConfiguredGlobalHotkey(bool showFailureTip)

@@ -143,6 +143,20 @@ public sealed class ShortcutConfigManagerTests
     }
 
     [TestMethod]
+    public void LoadSettingsFromFile_LoadsImportedSettingsWithoutChangingCurrentPath()
+    {
+        string importedPath = Path.Combine(temporaryDirectory, "imported.json");
+        File.WriteAllText(
+            importedPath,
+            "{\"shortcuts\":{\"paint\":\"Ctrl+S\"},\"toggleDisplayHotkey\":\"Ctrl+Alt+P\"}");
+
+        QuickKeyTipsSettings result = ShortcutConfigManager.LoadSettingsFromFile(importedPath);
+
+        Assert.AreEqual("Ctrl+S", result.Shortcuts["PAINT.EXE"]);
+        Assert.AreEqual("Ctrl+Alt+P", result.ToggleDisplayHotkey);
+    }
+
+    [TestMethod]
     public void OverlayStyleNormalize_ClampsValuesAndRepairsColors()
     {
         var input = new OverlayStyleSettings

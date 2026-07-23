@@ -5,7 +5,7 @@
 
 ## 结论
 
-本次修改通过本地自动验证：Debug 测试 28/28 通过，完整自包含 Debug 构建 0 警告、0 错误，`git diff --check` 未发现空白错误。
+本次修改通过本地自动验证：Debug 测试 31/31 通过，默认 Debug 构建 0 警告、0 错误，`git diff --check` 未发现空白错误。
 
 ## 验收映射
 
@@ -22,9 +22,13 @@
 | 修复透明背景洋红杂色 | `OverlayForm.OverlayTextLabel`、`UiConstructionTests` 位图像素扫描 |
 | 全局启停及可配置系统热键 | `GlobalHotkey.cs`、`MainForm.cs`、`GlobalHotkeyTests.cs` |
 | 单进程启用或禁用显示 | `ConfigForm.cs` 显示列、`disabledProcesses` 配置往返与 UI 测试 |
+| 获取常用系统全局快捷键占用 | `GlobalHotkeyScanner.cs`、候选组合测试、全局快捷键分页 |
+| 设置界面分页 | `ConfigForm.cs` 三个 `TabPage`、`UiConstructionTests.cs` |
+| 文件导入与帮助关于菜单 | `ShortcutConfigManager.LoadSettingsFromFile`、菜单 UI 与导入测试 |
+| 托盘勾选表示启用 | `MainForm.UpdateDisplayToggleMenu` |
 | 搜寻开源类似工程 | `docs/open-source-research.md` |
 | 本地自动验证 | `.codex/testing.md` |
 
 ## 未执行项
 
-未接入 CI，也未委托人工验证。真实多显示器桌面交互未录制；源代码窗口样式检查和 STA UI 构造测试已覆盖关键自动化断言。运行中的旧 Debug EXE 未中断，新版完整 Debug 输出构建到已忽略的 `artifacts/debug-bin`。
+未接入 CI，也未委托人工验证。真实多显示器桌面交互及系统热键扫描列表未录屏；候选生成、配置导入、菜单分页和 STA UI 构造测试覆盖关键自动化断言。旧实例已按用户指令退出，`artifacts` 已删除，默认 Debug 输出已完整构建。

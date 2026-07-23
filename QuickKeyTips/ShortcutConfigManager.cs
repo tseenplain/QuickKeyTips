@@ -45,7 +45,22 @@ public sealed class ShortcutConfigManager
 
         try
         {
-            string json = File.ReadAllText(ConfigPath, Encoding.UTF8);
+            return LoadSettingsFromFile(ConfigPath);
+        }
+        catch (InvalidDataException ex)
+        {
+            throw new InvalidDataException(
+                $"配置文件格式错误，原文件已保留：{ConfigPath}",
+                ex);
+        }
+    }
+
+    /// <summary>读取指定配置文件，用于配置中心导入但不立即覆盖当前配置。</summary>
+    public static QuickKeyTipsSettings LoadSettingsFromFile(string path)
+    {
+        try
+        {
+            string json = File.ReadAllText(path, Encoding.UTF8);
             using JsonDocument document = JsonDocument.Parse(json);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
             {
@@ -79,7 +94,7 @@ public sealed class ShortcutConfigManager
         catch (JsonException ex)
         {
             throw new InvalidDataException(
-                $"配置文件格式错误，原文件已保留：{ConfigPath}",
+                $"配置文件格式错误：{path}",
                 ex);
         }
     }

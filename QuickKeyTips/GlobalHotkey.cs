@@ -14,6 +14,7 @@ public static class GlobalHotkey
     private const uint ModAlt = 0x0001;
     private const uint ModControl = 0x0002;
     private const uint ModShift = 0x0004;
+    private const uint ModWin = 0x0008;
     private const uint ModNoRepeat = 0x4000;
 
     public static bool TryParse(string? shortcut, out GlobalHotkeyBinding binding)
@@ -40,6 +41,7 @@ public static class GlobalHotkey
                 "CTRL" or "CONTROL" => ModControl,
                 "ALT" => ModAlt,
                 "SHIFT" => ModShift,
+                "WIN" or "WINDOWS" => ModWin,
                 _ => 0
             };
             if (modifier == 0 || (modifiers & modifier) != 0)

@@ -27,6 +27,8 @@ public partial class ConfigForm : Form
     private Button backgroundColorButton = null!;
     private CheckBox transparentBackgroundCheckBox = null!;
     private TextBox toggleHotkeyBox = null!;
+    private ListView occupiedHotkeysList = null!;
+    private Label hotkeyScanStatusLabel = null!;
     private Button textColorButton = null!;
     private NumericUpDown fontSizeInput = null!;
     private NumericUpDown opacityInput = null!;
@@ -72,25 +74,44 @@ public partial class ConfigForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 6,
+            RowCount = 4,
             Padding = Padding.Empty
         };
+        rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 154));
-        rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         rootLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
 
-        rootLayout.Controls.Add(CreateHeader(), 0, 0);
-        rootLayout.Controls.Add(CreatePathBar(), 0, 1);
-        rootLayout.Controls.Add(CreateOverlayStylePanel(), 0, 2);
-        rootLayout.Controls.Add(CreateToolBar(), 0, 3);
-        rootLayout.Controls.Add(CreateGrid(), 0, 4);
-        rootLayout.Controls.Add(CreateFooter(), 0, 5);
+        MenuStrip menuStrip = CreateMenuStrip();
+        rootLayout.Controls.Add(menuStrip, 0, 0);
+        rootLayout.Controls.Add(CreateHeader(), 0, 1);
+        rootLayout.Controls.Add(CreateSettingsTabs(), 0, 2);
+        rootLayout.Controls.Add(CreateFooter(), 0, 3);
         Controls.Add(rootLayout);
 
+        MainMenuStrip = menuStrip;
         AcceptButton = saveButton;
+    }
+
+    private MenuStrip CreateMenuStrip()
+    {
+        var menuStrip = new MenuStrip { Dock = DockStyle.Fill };
+        var fileMenu = new ToolStripMenuItem("文件(&F)");
+        fileMenu.DropDownItems.Add("导入配置(&I)…", null, ImportConfig_Click);
+        fileMenu.DropDownItems.Add("打开配置目录(&O)", null, OpenConfigDirectory_Click);
+        fileMenu.DropDownItems.Add(new ToolStripSeparator());
+        fileMenu.DropDownItems.Add("保存并应用(&S)", null, SaveButton_Click);
+        fileMenu.DropDownItems.Add("关闭(&C)", null, (_, _) =>
+        {
+            DialogResult = DialogResult.Cancel;
+            Close();
+        });
+
+        var helpMenu = new ToolStripMenuItem("帮助(&H)");
+        helpMenu.DropDownItems.Add("关于 QuickKeyTips(&A)", null, About_Click);
+        menuStrip.Items.Add(fileMenu);
+        menuStrip.Items.Add(helpMenu);
+        return menuStrip;
     }
 
     private Control CreateHeader()
@@ -122,43 +143,177 @@ public partial class ConfigForm : Form
         return panel;
     }
 
-    private Control CreatePathBar()
+    private Control CreateSettingsTabs()
     {
+        var tabs = new TabControl
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Point(18, 6),
+            Font = new Font(Control.DefaultFont, FontStyle.Bold)
+        };
+        tabs.TabPages.Add(CreateGlobalHotkeyPage());
+        tabs.TabPages.Add(CreateShortcutDisplayPage());
+        tabs.TabPages.Add(CreateShortcutStylePage());
+        return tabs;
+    }
+
+    private TabPage CreateGlobalHotkeyPage()
+    {
+        var page = CreateTabPage("全局快捷键");
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            BackColor = SurfaceColor,
-            Padding = new Padding(18, 9, 18, 7),
-            ColumnCount = 3,
-            RowCount = 1
+            ColumnCount = 1,
+            RowCount = 3,
+            Padding = new Padding(18, 14, 18, 14)
         };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-        var label = new Label
-        {
-            AutoSize = true,
-            Anchor = AnchorStyles.Left,
-            Text = "配置文件  ",
-            ForeColor = Color.FromArgb(71, 85, 105)
-        };
-        var pathBox = new TextBox
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.Controls.Add(new Label
         {
             Dock = DockStyle.Fill,
-            ReadOnly = true,
-            Text = configPath,
-            BorderStyle = BorderStyle.FixedSingle,
-            BackColor = Color.FromArgb(248, 250, 252)
-        };
-        var openButton = CreateSecondaryButton("打开目录");
-        openButton.AutoSize = true;
-        openButton.Click += OpenConfigDirectory_Click;
+            Font = Control.DefaultFont,
+            ForeColor = Color.FromArgb(71, 85, 105),
+            Text = "设置全局提示开关，并扫描当前系统中常用组合键的占用情况。",
+            TextAlign = ContentAlignment.MiddleLeft
+        }, 0, 0);
+        layout.Controls.Add(CreateGlobalHotkeyEditor(), 0, 1);
+        layout.Controls.Add(CreateHotkeyScannerPanel(), 0, 2);
+        page.Controls.Add(layout);
+        return page;
+    }
 
-        layout.Controls.Add(label, 0, 0);
-        layout.Controls.Add(pathBox, 1, 0);
-        layout.Controls.Add(openButton, 2, 0);
-        return layout;
+    private Control CreateGlobalHotkeyEditor()
+    {
+        var group = new GroupBox
+        {
+            Dock = DockStyle.Fill,
+            Text = "全局启用 / 暂停",
+            Font = Control.DefaultFont,
+            Padding = new Padding(12, 8, 12, 8)
+        };
+        var flow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            WrapContents = false,
+            Padding = new Padding(4, 8, 4, 0)
+        };
+        flow.Controls.Add(new Label
+        {
+            AutoSize = true,
+            Text = "直接按下新组合键：",
+            Margin = new Padding(0, 7, 8, 0)
+        });
+        toggleHotkeyBox = new TextBox
+        {
+            ReadOnly = true,
+            ShortcutsEnabled = false,
+            Width = 150,
+            Text = updatedToggleDisplayHotkey,
+            TextAlign = HorizontalAlignment.Center,
+            BackColor = Color.White
+        };
+        toggleHotkeyBox.KeyDown += ToggleHotkeyBox_KeyDown;
+        flow.Controls.Add(toggleHotkeyBox);
+        flow.Controls.Add(new Label
+        {
+            AutoSize = true,
+            ForeColor = Color.FromArgb(100, 116, 139),
+            Text = "需包含 Ctrl、Alt 或 Shift；保存后立即重新注册。",
+            Margin = new Padding(12, 7, 0, 0)
+        });
+        group.Controls.Add(flow);
+        return group;
+    }
+
+    private Control CreateHotkeyScannerPanel()
+    {
+        var group = new GroupBox
+        {
+            Dock = DockStyle.Fill,
+            Text = "系统全局快捷键占用",
+            Font = Control.DefaultFont,
+            Padding = new Padding(12, 8, 12, 10)
+        };
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 3
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var scanButton = CreatePrimaryButton("扫描常用全局快捷键");
+        scanButton.AutoSize = true;
+        scanButton.Click += ScanGlobalHotkeys_Click;
+        var buttonFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
+        buttonFlow.Controls.Add(scanButton);
+        buttonFlow.Controls.Add(new Label
+        {
+            AutoSize = true,
+            ForeColor = Color.FromArgb(100, 116, 139),
+            Text = "Windows 不提供完整枚举接口，此处通过注册探测常用组合键。",
+            Margin = new Padding(10, 7, 0, 0)
+        });
+        hotkeyScanStatusLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = "尚未扫描",
+            ForeColor = Color.FromArgb(71, 85, 105),
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        occupiedHotkeysList = new ListView
+        {
+            Dock = DockStyle.Fill,
+            View = View.Details,
+            FullRowSelect = true,
+            GridLines = true,
+            HeaderStyle = ColumnHeaderStyle.Nonclickable
+        };
+        occupiedHotkeysList.Columns.Add("快捷键", 180);
+        occupiedHotkeysList.Columns.Add("占用状态", 300);
+        layout.Controls.Add(buttonFlow, 0, 0);
+        layout.Controls.Add(hotkeyScanStatusLabel, 0, 1);
+        layout.Controls.Add(occupiedHotkeysList, 0, 2);
+        group.Controls.Add(layout);
+        return group;
+    }
+
+    private TabPage CreateShortcutDisplayPage()
+    {
+        var page = CreateTabPage("快捷键显示");
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.Controls.Add(CreateToolBar(), 0, 0);
+        layout.Controls.Add(CreateGrid(), 0, 1);
+        page.Controls.Add(layout);
+        return page;
+    }
+
+    private TabPage CreateShortcutStylePage()
+    {
+        var page = CreateTabPage("快捷键样式");
+        page.Controls.Add(CreateOverlayStylePanel());
+        return page;
+    }
+
+    private static TabPage CreateTabPage(string text)
+    {
+        return new TabPage
+        {
+            Text = text,
+            BackColor = Color.FromArgb(245, 247, 250),
+            Padding = Padding.Empty,
+            Font = Control.DefaultFont
+        };
     }
 
     private Control CreateOverlayStylePanel()
@@ -172,7 +327,7 @@ public partial class ConfigForm : Form
         var group = new GroupBox
         {
             Dock = DockStyle.Fill,
-            Text = "提示显示与样式",
+            Text = "左下角提示样式",
             ForeColor = Color.FromArgb(51, 65, 85),
             Padding = new Padding(10, 7, 10, 8)
         };
@@ -201,15 +356,6 @@ public partial class ConfigForm : Form
             Checked = overlayStyle.TransparentBackground,
             Margin = new Padding(2, 6, 0, 0)
         };
-        toggleHotkeyBox = new TextBox
-        {
-            ReadOnly = true,
-            ShortcutsEnabled = false,
-            Width = 128,
-            Text = updatedToggleDisplayHotkey,
-            TextAlign = HorizontalAlignment.Center,
-            BackColor = Color.White
-        };
         textColorButton = CreateColorButton(overlayStyle.GetTextColor());
         fontSizeInput = CreateNumberInput(8, 32, (decimal)overlayStyle.FontSize, 0.5M, 1);
         opacityInput = CreateNumberInput(30, 100, (decimal)(overlayStyle.Opacity * 100), 5, 0);
@@ -218,7 +364,6 @@ public partial class ConfigForm : Form
 
         backgroundColorButton.Click += (_, _) => PickColor(backgroundColorButton, true);
         transparentBackgroundCheckBox.CheckedChanged += (_, _) => UpdateOverlayStyleFromControls();
-        toggleHotkeyBox.KeyDown += ToggleHotkeyBox_KeyDown;
         textColorButton.Click += (_, _) => PickColor(textColorButton, false);
         fontSizeInput.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
         opacityInput.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
@@ -227,7 +372,6 @@ public partial class ConfigForm : Form
 
         controls.Controls.Add(CreateLabeledControl("背景色", backgroundColorButton));
         controls.Controls.Add(CreateLabeledControl("背景显示", transparentBackgroundCheckBox));
-        controls.Controls.Add(CreateLabeledControl("全局开关热键", toggleHotkeyBox));
         controls.Controls.Add(CreateLabeledControl("文字色", textColorButton));
         controls.Controls.Add(CreateLabeledControl("字号", fontSizeInput));
         controls.Controls.Add(CreateLabeledControl("透明度 %", opacityInput));
@@ -275,6 +419,106 @@ public partial class ConfigForm : Form
         updatedToggleDisplayHotkey = shortcut;
         toggleHotkeyBox.Text = shortcut;
         statusLabel.Text = $"全局开关热键已设为 {shortcut}";
+    }
+
+    private void ScanGlobalHotkeys_Click(object? sender, EventArgs e)
+    {
+        UseWaitCursor = true;
+        try
+        {
+            IReadOnlyList<string> unavailable =
+                GlobalHotkeyScanner.FindUnavailableCommonShortcuts(Handle);
+            occupiedHotkeysList.BeginUpdate();
+            occupiedHotkeysList.Items.Clear();
+            foreach (string shortcut in unavailable)
+            {
+                string status = shortcut.Equals(
+                    updatedToggleDisplayHotkey,
+                    StringComparison.OrdinalIgnoreCase)
+                    ? "当前设置（已占用）"
+                    : "系统或其他程序占用";
+                occupiedHotkeysList.Items.Add(new ListViewItem(new[] { shortcut, status }));
+            }
+
+            hotkeyScanStatusLabel.Text =
+                $"已探测 {GlobalHotkeyScanner.GetCommonCandidates().Count} 个常用组合，发现 {unavailable.Count} 个不可用。";
+        }
+        finally
+        {
+            occupiedHotkeysList.EndUpdate();
+            UseWaitCursor = false;
+        }
+    }
+
+    private void ImportConfig_Click(object? sender, EventArgs e)
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Title = "导入 QuickKeyTips 配置",
+            Filter = "JSON 配置文件 (*.json)|*.json|所有文件 (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        try
+        {
+            QuickKeyTipsSettings imported =
+                ShortcutConfigManager.LoadSettingsFromFile(dialog.FileName);
+            ApplyImportedSettings(imported);
+            statusLabel.Text = $"已导入 {imported.Shortcuts.Count} 个应用；点击“保存并应用”后写入当前配置。";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            MessageBox.Show(
+                $"配置导入失败：{ex.Message}",
+                "导入失败",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+        }
+    }
+
+    private void ApplyImportedSettings(QuickKeyTipsSettings imported)
+    {
+        QuickKeyTipsSettings normalized = imported.Clone();
+        updatedData = new Dictionary<string, string>(
+            normalized.Shortcuts,
+            StringComparer.OrdinalIgnoreCase);
+        updatedDisabledProcesses = new HashSet<string>(
+            normalized.DisabledProcesses,
+            StringComparer.OrdinalIgnoreCase);
+        updatedToggleDisplayHotkey = normalized.ToggleDisplayHotkey;
+        overlayStyle = normalized.OverlayStyle.Normalize();
+
+        grid.Rows.Clear();
+        LoadDataToGrid(updatedData);
+        toggleHotkeyBox.Text = updatedToggleDisplayHotkey;
+        occupiedHotkeysList.Items.Clear();
+        hotkeyScanStatusLabel.Text = "配置已导入，请重新扫描占用情况";
+
+        SetColorButton(backgroundColorButton, overlayStyle.GetBackgroundColor());
+        SetColorButton(textColorButton, overlayStyle.GetTextColor());
+        transparentBackgroundCheckBox.Checked = overlayStyle.TransparentBackground;
+        fontSizeInput.Value = (decimal)overlayStyle.FontSize;
+        opacityInput.Value = (decimal)(overlayStyle.Opacity * 100);
+        maximumWidthInput.Value = overlayStyle.MaximumWidth;
+        marginInput.Value = overlayStyle.Margin;
+        UpdateOverlayPreview();
+    }
+
+    private void About_Click(object? sender, EventArgs e)
+    {
+        Version? version = typeof(ConfigForm).Assembly.GetName().Version;
+        MessageBox.Show(
+            $"QuickKeyTips {version?.ToString(3) ?? ""}\n\n" +
+            "在活动应用左下角显示快捷键提示。\n" +
+            "支持全局启停、进程级开关、样式配置和系统热键占用扫描。",
+            "关于 QuickKeyTips",
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Information);
     }
 
     private static Control CreateLabeledControl(string labelText, Control control)

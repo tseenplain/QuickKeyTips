@@ -11,6 +11,7 @@ public sealed class GlobalHotkeyTests
     [DataRow("Ctrl+Shift+7", Keys.D7)]
     [DataRow("Alt+Num3", Keys.NumPad3)]
     [DataRow("Ctrl+/", Keys.OemQuestion)]
+    [DataRow("Win+L", Keys.L)]
     public void TryParse_ValidShortcut_ReturnsBinding(string shortcut, Keys expectedKey)
     {
         Assert.IsTrue(GlobalHotkey.TryParse(shortcut, out GlobalHotkeyBinding binding));
