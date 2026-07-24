@@ -36,6 +36,7 @@
 - 相关实现：`src/OpenArkDrv/kwingui/ops-hotkey/ops-hotkey.cpp`、`src/OpenArkDrv/arkdrv-api/api-wingui/api-wingui.cpp`。
 - 机制：用户态先注册一组 Alt 占位热键，内核驱动据此在 `win32k.sys` 或 `win32kfull.sys` 数据段定位内部热键表，再返回修饰键、虚拟键、PID、TID、HWND 和进程名。
 - 定位细节：原实现先寻找连续 128 个内核指针，再读取槽 5、10、15、20、25、30、35、40、45 的节点，并以 `vk & 0x7F` 校验槽号；源码：https://github.com/tseenplain/OpenArk/blob/master/src/OpenArkDrv/kwingui/ops-hotkey/ops-hotkey.cpp 。
+- 同机复现：项目新增独立兼容 IOCTL，沿用原始占位 ID `0x99887766`、实时 `.data` 读取、连续指针循环、9 个样本及固定 `HOT_KEY.vk` 偏移 `0x1C`。Windows 11 23H2 Build 22631.7219 实测找到候选表但样本失败，证明当前上游源码并不包含适配该布局的额外逻辑。
 - 取舍：Windows 没有公开的完整枚举 API；OpenArk 方案能提供进程归属，但依赖管理员加载的内核驱动及未公开、可能随系统版本变化的结构。
 
 ## 在本项目中的落地
@@ -49,6 +50,7 @@
 5. 保持 WinForms 和 .NET 标准库，不引入额外 UI 依赖或许可证维护面。
 6. OpenArk 仅作为机制研究参考；项目已改用独立设计的版本化协议和自有只读驱动，不复制、不捆绑 OpenArk 驱动或连接其设备接口。
 7. 自有驱动仅返回热键与归属信息，不提供热键删除或任意内核内存读写；不可用时保留 Win32 注册探测降级路径。
+8. OpenArk 兼容定位与增强定位使用独立 IOCTL，便于同机输出两条路径的可比诊断，不把兼容算法混入增强定位器。
 
 ## 检索说明
 

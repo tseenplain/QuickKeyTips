@@ -261,7 +261,7 @@ static NTSTATUS QktFindDataSection(
             return status;
         }
 
-        if (RtlCompareMemory(section.Name, ".data", 5) == 5)
+        if (RtlCompareMemory(section.Name, ".data", 5) == 5 && section.Name[5] == 0)
         {
             ULONG size = section.Misc.VirtualSize;
             if (size == 0 || size > (16 * 1024 * 1024) ||
@@ -297,6 +297,47 @@ static BOOLEAN QktReadHotkeyNode(
     }
 
     return Node->Next == NULL || QktIsKernelPointer(Node->Next);
+}
+
+static BOOLEAN QktOpenArkReadPointer(
+    _In_ PVOID* Address,
+    _Out_ PVOID* Value)
+{
+    // 兼容 OpenArk 的实时数据节读取，同时用 SEH 隔离失效映射。
+    if (Address == NULL || !MmIsAddressValid(Address))
+    {
+        return FALSE;
+    }
+
+    __try
+    {
+        *Value = *(volatile PVOID*)Address;
+        return TRUE;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return FALSE;
+    }
+}
+
+static BOOLEAN QktOpenArkReadHotkeyNode(
+    _In_ PVOID Address,
+    _Out_ PQKT_INTERNAL_HOTKEY Node)
+{
+    if (Address == NULL || !MmIsAddressValid(Address))
+    {
+        return FALSE;
+    }
+
+    __try
+    {
+        RtlCopyMemory(Node, Address, sizeof(*Node));
+        return TRUE;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return FALSE;
+    }
 }
 
 static BOOLEAN QktIsRegisteredSlot(
@@ -587,6 +628,105 @@ static NTSTATUS QktLocateHotkeyTable(
     return STATUS_NOT_FOUND;
 }
 
+static BOOLEAN QktOpenArkCheckHotkey(
+    _In_ PVOID Address,
+    _In_ ULONG Slot)
+{
+    QKT_INTERNAL_HOTKEY node;
+    return QktOpenArkReadHotkeyNode(Address, &node) &&
+        (node.VirtualKey & 0x7F) == Slot;
+}
+
+static NTSTATUS QktLocateOpenArkTable(
+    _Outptr_result_buffer_(QKT_PLACEHOLDER_MAX_VK) PVOID** Table,
+    _Inout_ PULONG DiagnosticFlags)
+{
+    // 严格沿用 OpenArk 的连续 128 指针与 9 个固定 VK 样本判据。
+    PVOID imageBase = NULL;
+    ULONG imageSize = 0;
+    NTSTATUS status = QktFindWin32kModule(&imageBase, &imageSize);
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
+    *DiagnosticFlags |= QKT_RESPONSE_FLAG_MODULE_FOUND;
+
+    PVOID dataBase = NULL;
+    ULONG dataSize = 0;
+    status = QktFindDataSection(imageBase, imageSize, &dataBase, &dataSize);
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
+    *DiagnosticFlags |= QKT_RESPONSE_FLAG_SECTION_FOUND;
+
+    static const ULONG samples[] = { 5, 10, 15, 20, 25, 30, 35, 40, 45 };
+    PVOID* pointers = (PVOID*)dataBase;
+    LONG pointerCount = (LONG)(dataSize / sizeof(PVOID));
+    for (LONG index = 0, runLength = 0; index < pointerCount; index++)
+    {
+        if (runLength == QKT_PLACEHOLDER_MAX_VK)
+        {
+            LONG start = index - runLength;
+            *DiagnosticFlags |= QKT_RESPONSE_FLAG_POINTER_TABLE_FOUND;
+            BOOLEAN valid = TRUE;
+            for (ULONG sample = 0; sample < RTL_NUMBER_OF(samples); sample++)
+            {
+                ULONG slot = samples[sample];
+                PVOID nodeAddress = NULL;
+                if (!QktOpenArkReadPointer(&pointers[start + slot], &nodeAddress) ||
+                    !QktOpenArkCheckHotkey(nodeAddress, slot))
+                {
+                    valid = FALSE;
+                    break;
+                }
+            }
+
+            if (valid)
+            {
+                SIZE_T tableSize = QKT_PLACEHOLDER_MAX_VK * sizeof(PVOID);
+                PVOID* result = (PVOID*)ExAllocatePoolWithTag(
+                    NonPagedPoolNx,
+                    tableSize,
+                    QKT_POOL_TAG);
+                if (result == NULL)
+                {
+                    return STATUS_INSUFFICIENT_RESOURCES;
+                }
+
+                for (ULONG slot = 0; slot < QKT_PLACEHOLDER_MAX_VK; slot++)
+                {
+                    if (!QktOpenArkReadPointer(&pointers[start + slot], &result[slot]))
+                    {
+                        ExFreePoolWithTag(result, QKT_POOL_TAG);
+                        return STATUS_PARTIAL_COPY;
+                    }
+                }
+
+                *Table = result;
+                return STATUS_SUCCESS;
+            }
+
+            index -= runLength;
+            runLength = 0;
+            continue;
+        }
+
+        PVOID value = NULL;
+        if (QktOpenArkReadPointer(&pointers[index], &value) &&
+            (ULONG_PTR)value > (ULONG_PTR)MmSystemRangeStart)
+        {
+            runLength++;
+        }
+        else
+        {
+            runLength = 0;
+        }
+    }
+
+    return STATUS_NOT_FOUND;
+}
+
 static VOID QktCaptureOwner(
     _In_ const QKT_INTERNAL_HOTKEY* Node,
     _Out_ PQKT_HOTKEY_ITEM Item)
@@ -630,6 +770,8 @@ static VOID QktCaptureOwner(
 static VOID QktAppendChain(
     _In_opt_ PVOID FirstNode,
     _In_ ULONG NodeShift,
+    _In_ BOOLEAN OpenArkCompatible,
+    _In_ ULONG PlaceholderIdentifierBase,
     _Inout_ PQKT_HOTKEY_RESPONSE_HEADER Header,
     _Out_writes_(Capacity) PQKT_HOTKEY_ITEM Items,
     _In_ ULONG Capacity)
@@ -639,14 +781,17 @@ static VOID QktAppendChain(
     while (current != NULL && visited < 4096)
     {
         QKT_INTERNAL_HOTKEY node;
-        if (!QktReadHotkeyNode(current, NodeShift, &node))
+        BOOLEAN read = OpenArkCompatible
+            ? QktOpenArkReadHotkeyNode(current, &node)
+            : QktReadHotkeyNode(current, NodeShift, &node);
+        if (!read)
         {
             return;
         }
 
         visited++;
-        BOOLEAN placeholder = node.Identifier > QKT_PLACEHOLDER_ID_BASE &&
-            node.Identifier <= QKT_PLACEHOLDER_ID_BASE + QKT_PLACEHOLDER_MAX_VK;
+        BOOLEAN placeholder = node.Identifier >= PlaceholderIdentifierBase &&
+            node.Identifier <= PlaceholderIdentifierBase + QKT_PLACEHOLDER_MAX_VK;
         if (!placeholder)
         {
             if (Header->Count >= Capacity || Header->Count >= QKT_MAX_HOTKEYS)
@@ -678,6 +823,7 @@ NTSTATUS QktEnumerateHotkeys(
     PVOID SystemBuffer,
     ULONG InputLength,
     ULONG OutputLength,
+    BOOLEAN OpenArkCompatible,
     PULONG_PTR Information)
 {
     if (SystemBuffer == NULL ||
@@ -690,10 +836,13 @@ NTSTATUS QktEnumerateHotkeys(
 
     QKT_HOTKEY_REQUEST request;
     RtlCopyMemory(&request, SystemBuffer, sizeof(request));
+    ULONG expectedIdentifierBase = OpenArkCompatible
+        ? QKT_OPENARK_PLACEHOLDER_ID_BASE
+        : QKT_PLACEHOLDER_ID_BASE;
     if (request.Magic != QKT_PROTOCOL_MAGIC ||
         request.Version != QKT_PROTOCOL_VERSION ||
         request.RequestSize != sizeof(request) ||
-        request.PlaceholderIdentifierBase != QKT_PLACEHOLDER_ID_BASE ||
+        request.PlaceholderIdentifierBase != expectedIdentifierBase ||
         request.PlaceholderModifiers != QKT_MOD_ALT ||
         request.PlaceholderAdditionalModifiers != QKT_MOD_NOREPEAT ||
         QktCountRegisteredSlots(&request) < QKT_MIN_PLACEHOLDERS)
@@ -708,6 +857,10 @@ NTSTATUS QktEnumerateHotkeys(
     header->Version = QKT_PROTOCOL_VERSION;
     header->HeaderSize = sizeof(*header);
     header->ItemSize = sizeof(QKT_HOTKEY_ITEM);
+    if (OpenArkCompatible)
+    {
+        header->Flags |= QKT_RESPONSE_FLAG_OPENARK_COMPATIBLE;
+    }
 
     RTL_OSVERSIONINFOW version;
     RtlZeroMemory(&version, sizeof(version));
@@ -723,11 +876,9 @@ NTSTATUS QktEnumerateHotkeys(
 #else
     PVOID* table = NULL;
     ULONG nodeShift = 0;
-    NTSTATUS status = QktLocateHotkeyTable(
-        &request,
-        &table,
-        &nodeShift,
-        &header->Flags);
+    NTSTATUS status = OpenArkCompatible
+        ? QktLocateOpenArkTable(&table, &header->Flags)
+        : QktLocateHotkeyTable(&request, &table, &nodeShift, &header->Flags);
     if (!NT_SUCCESS(status))
     {
         *Information = sizeof(*header);
@@ -744,7 +895,14 @@ NTSTATUS QktEnumerateHotkeys(
     PQKT_HOTKEY_ITEM items = (PQKT_HOTKEY_ITEM)((PUCHAR)SystemBuffer + sizeof(*header));
     for (ULONG virtualKey = 0; virtualKey < QKT_PLACEHOLDER_MAX_VK; virtualKey++)
     {
-        QktAppendChain(table[virtualKey], nodeShift, header, items, capacity);
+        QktAppendChain(
+            table[virtualKey],
+            nodeShift,
+            OpenArkCompatible,
+            expectedIdentifierBase,
+            header,
+            items,
+            capacity);
     }
 
     ExFreePoolWithTag(table, QKT_POOL_TAG);
@@ -781,7 +939,9 @@ static NTSTATUS QktDeviceControl(
     ULONG_PTR information = 0;
     NTSTATUS status;
 
-    if (stack->Parameters.DeviceIoControl.IoControlCode != IOCTL_QKT_ENUM_HOTKEYS)
+    ULONG ioControlCode = stack->Parameters.DeviceIoControl.IoControlCode;
+    if (ioControlCode != IOCTL_QKT_ENUM_HOTKEYS &&
+        ioControlCode != IOCTL_QKT_ENUM_HOTKEYS_OPENARK)
     {
         status = STATUS_INVALID_DEVICE_REQUEST;
     }
@@ -791,6 +951,7 @@ static NTSTATUS QktDeviceControl(
             Irp->AssociatedIrp.SystemBuffer,
             stack->Parameters.DeviceIoControl.InputBufferLength,
             stack->Parameters.DeviceIoControl.OutputBufferLength,
+            ioControlCode == IOCTL_QKT_ENUM_HOTKEYS_OPENARK,
             &information);
     }
 

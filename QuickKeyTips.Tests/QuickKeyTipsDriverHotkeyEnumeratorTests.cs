@@ -10,6 +10,29 @@ namespace QuickKeyTips.Tests;
 public sealed class QuickKeyTipsDriverHotkeyEnumeratorTests
 {
     [TestMethod]
+    [TestCategory("DriverIntegration")]
+    public void TryEnumerate_LoadedDriver_ExecutesRealLocator()
+    {
+        if (!string.Equals(
+            Environment.GetEnvironmentVariable("QKT_DRIVER_INTEGRATION"),
+            "1",
+            StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        bool success = QuickKeyTipsDriverHotkeyEnumerator.TryEnumerate(
+            out var entries,
+            out string reason,
+            out QuickKeyTipsDriverEnumerationMode mode);
+        Console.WriteLine(
+            $"success={success}; mode={mode}; count={entries.Count}; reason={reason}");
+
+        Assert.IsTrue(success, reason);
+        Assert.AreNotEqual(QuickKeyTipsDriverEnumerationMode.None, mode);
+    }
+
+    [TestMethod]
     public void CreateRequest_EncodesProtocolAndRegisteredSlotBitmap()
     {
         byte[] request = QuickKeyTipsDriverHotkeyEnumerator.CreateRequest(new[] { 1, 5, 128 });
@@ -21,6 +44,39 @@ public sealed class QuickKeyTipsDriverHotkeyEnumeratorTests
         Assert.AreEqual((uint)QuickKeyTipsDriverHotkeyEnumerator.PlaceholderIdentifierBase, BitConverter.ToUInt32(request, 8));
         Assert.AreEqual((byte)0x23, request[16]);
         Assert.IsTrue(request.AsSpan(17).ToArray().All(value => value == 0));
+    }
+
+    [TestMethod]
+    public void CreateRequest_OpenArkMode_EncodesOriginalIdentifierBase()
+    {
+        byte[] request = QuickKeyTipsDriverHotkeyEnumerator.CreateRequest(
+            new[] { 5, 10, 45 },
+            QuickKeyTipsDriverHotkeyEnumerator.OpenArkPlaceholderIdentifierBase);
+
+        Assert.AreEqual(
+            QuickKeyTipsDriverHotkeyEnumerator.OpenArkPlaceholderIdentifierBase,
+            BitConverter.ToUInt32(request, 8));
+        Assert.AreEqual((byte)0x20, request[16]);
+        Assert.AreEqual((byte)0x04, request[17]);
+        Assert.AreEqual((byte)0x20, request[21]);
+    }
+
+    [TestMethod]
+    public void IoctlValues_UseAdjacentProtocolFunctions()
+    {
+        Assert.AreEqual(0x83376000u, QuickKeyTipsDriverHotkeyEnumerator.IoctlEnumerateHotkeys);
+        Assert.AreEqual(0x83376004u, QuickKeyTipsDriverHotkeyEnumerator.IoctlEnumerateHotkeysOpenArk);
+    }
+
+    [TestMethod]
+    public void CombineModeFailures_LabelsBothLocatorResults()
+    {
+        string reason = QuickKeyTipsDriverHotkeyEnumerator.CombineModeFailures(
+            "固定样本不匹配",
+            "动态偏移不匹配");
+
+        StringAssert.Contains(reason, "OpenArk 兼容路径：固定样本不匹配");
+        StringAssert.Contains(reason, "增强路径：动态偏移不匹配");
     }
 
     [TestMethod]
@@ -40,6 +96,19 @@ public sealed class QuickKeyTipsDriverHotkeyEnumeratorTests
     public void DescribeLocationFailure_ReportsFailedLocatorStage(uint flags, string expectedText)
     {
         string reason = QuickKeyTipsDriverHotkeyEnumerator.DescribeLocationFailure(flags, 37, 22631);
+
+        StringAssert.Contains(reason, expectedText);
+        StringAssert.Contains(reason, "22631");
+    }
+
+    [DataTestMethod]
+    [DataRow(0x0000004Cu, "连续 128 个内核指针")]
+    [DataRow(0x0000005Cu, "VK 偏移 0x1C")]
+    public void DescribeLocationFailure_OpenArkMode_ReportsOriginalAlgorithmStage(
+        uint flags,
+        string expectedText)
+    {
+        string reason = QuickKeyTipsDriverHotkeyEnumerator.DescribeLocationFailure(flags, 126, 22631);
 
         StringAssert.Contains(reason, expectedText);
         StringAssert.Contains(reason, "22631");

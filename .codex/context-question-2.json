@@ -1,0 +1,14 @@
+{
+  "date": "2026-07-24",
+  "executor": "Codex",
+  "question": "OpenArk 能定位而 QuickKeyTips 失败，是否由本项目额外安全校验或快照读取造成？",
+  "priority": "高",
+  "whyNeeded": "该问题决定继续调整动态偏移，还是先建立与 OpenArk 完全相同的对照路径。",
+  "evidence": [
+    "逐行核对 tseenplain/OpenArk 的 ops-hotkey.cpp：SystemModuleInformation、win32kfull.sys、.data、连续 128 指针、9 个固定样本、vk & 0x7F、VK 偏移 0x1C",
+    "新增独立 IOCTL_QKT_ENUM_HOTKEYS_OPENARK，使用 OpenArk 占位 ID 0x99887766 和实时 .data 读取",
+    "Windows Build 22631 实机两条路径均注册成功 126 个占位热键并找到 128 槽候选表",
+    "OpenArk 兼容路径固定 9 样本失败，增强路径动态 VK 搜索也失败"
+  ],
+  "answer": "不是本项目额外校验或快照读取造成。OpenArk 当前固定布局判据本身不匹配该 Windows 22631 会话；若某个 OpenArk 二进制能够枚举，需要继续确认其是否来自不同 fork、带有未公开补丁，或运行在不同 Windows 构建。"
+}

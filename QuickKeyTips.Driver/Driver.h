@@ -14,4 +14,5 @@ NTSTATUS QktEnumerateHotkeys(
     _Inout_updates_bytes_(OutputLength) PVOID SystemBuffer,
     _In_ ULONG InputLength,
     _In_ ULONG OutputLength,
+    _In_ BOOLEAN OpenArkCompatible,
     _Out_ PULONG_PTR Information);

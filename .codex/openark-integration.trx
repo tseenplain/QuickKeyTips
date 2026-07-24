@@ -1,0 +1,40 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="4203cb64-a2d3-4d4d-8e78-8fdd1ab647aa" name="admin@DESKTOP-CVIDH19 2026-07-24 14:16:18" runUser="DESKTOP-CVIDH19\admin" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-07-24T14:16:18.6796096+08:00" queuing="2026-07-24T14:16:18.6796100+08:00" start="2026-07-24T14:16:17.8991011+08:00" finish="2026-07-24T14:16:18.6962624+08:00" />
+  <TestSettings name="default" id="e7289151-14fd-4ab0-90a1-825d512ed5f3">
+    <Deployment runDeploymentRoot="admin_DESKTOP-CVIDH19_2026-07-24_14_16_18" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="f44afa40-aee3-446f-bead-fb8e4cad7030" testId="85252c5d-31b7-98b1-4712-02b08d19bbfa" testName="TryEnumerate_LoadedDriver_ExecutesRealLocator" computerName="DESKTOP-CVIDH19" duration="00:00:00.0644533" startTime="2026-07-24T14:16:18.4536569+08:00" endTime="2026-07-24T14:16:18.5313919+08:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f44afa40-aee3-446f-bead-fb8e4cad7030">
+      <Output>
+        <StdOut>success=False; mode=None; count=0; reason=OpenArk 兼容路径：驱动已找到连续 128 槽内核指针候选表，但 OpenArk 的 9 个固定样本未在 VK 偏移 0x1C 匹配；当前 Windows Build 22631（本路径注册成功 126 个占位热键）；增强路径：驱动已找到 128 槽候选指针表，但样本节点的 VK 字段不匹配；当前 Windows Build 22631 的节点布局可能已变化（本路径注册成功 126 个占位热键）</StdOut>
+        <ErrorInfo>
+          <Message>Assert.IsTrue 失败。OpenArk 兼容路径：驱动已找到连续 128 槽内核指针候选表，但 OpenArk 的 9 个固定样本未在 VK 偏移 0x1C 匹配；当前 Windows Build 22631（本路径注册成功 126 个占位热键）；增强路径：驱动已找到 128 槽候选指针表，但样本节点的 VK 字段不匹配；当前 Windows Build 22631 的节点布局可能已变化（本路径注册成功 126 个占位热键）</Message>
+          <StackTrace>   at QuickKeyTips.Tests.QuickKeyTipsDriverHotkeyEnumeratorTests.TryEnumerate_LoadedDriver_ExecutesRealLocator() in E:\work_zjj\other_project\QuickKeyTips\QuickKeyTips.Tests\QuickKeyTipsDriverHotkeyEnumeratorTests.cs:line 23&#xD;
+   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)&#xD;
+</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="TryEnumerate_LoadedDriver_ExecutesRealLocator" storage="e:\work_zjj\other_project\quickkeytips\quickkeytips.tests\bin\debug\net8.0-windows\quickkeytips.tests.dll" id="85252c5d-31b7-98b1-4712-02b08d19bbfa">
+      <TestCategory>
+        <TestCategoryItem TestCategory="DriverIntegration" />
+      </TestCategory>
+      <Execution id="f44afa40-aee3-446f-bead-fb8e4cad7030" />
+      <TestMethod codeBase="E:\work_zjj\other_project\QuickKeyTips\QuickKeyTips.Tests\bin\Debug\net8.0-windows\QuickKeyTips.Tests.dll" adapterTypeName="executor://mstestadapter/v2" className="QuickKeyTips.Tests.QuickKeyTipsDriverHotkeyEnumeratorTests" name="TryEnumerate_LoadedDriver_ExecutesRealLocator" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="85252c5d-31b7-98b1-4712-02b08d19bbfa" executionId="f44afa40-aee3-446f-bead-fb8e4cad7030" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="列表中未列出的结果" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="所有已加载的结果" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="1" executed="1" passed="0" failed="1" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+  </ResultSummary>
+</TestRun>

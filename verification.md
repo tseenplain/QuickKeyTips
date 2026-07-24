@@ -5,7 +5,7 @@
 
 ## 结论
 
-本次修改通过本地自动验证：Debug 测试 52/52 通过，默认 Debug 应用构建及成功槽位优先筛选的协议 v2 x64 Native 驱动构建均成功，`git diff --check` 未发现空白错误。
+本次 OpenArk 对照修改通过本地自动验证：恢复门控后的 Debug 测试 58/58 通过；默认 Debug 应用和含两个只读枚举 IOCTL 的 x64 Native 驱动均构建成功，驱动 `/W4 /WX` 为 0 警告、0 错误并重新签名。管理员实机测试已真实执行两个 IOCTL，并得到可审计的失败阶段。
 
 ## 验收映射
 
@@ -25,6 +25,7 @@
 | 获取常用系统全局快捷键占用 | `GlobalHotkeyScanner.cs`、候选组合测试、全局快捷键分页 |
 | 自有驱动真实枚举与自动降级 | `QuickKeyTips.Driver/Driver.c`、`QuickKeyTipsDriverHotkeyEnumerator.cs`、协议解析测试 |
 | 修复当前会话热键表定位失败 | 成功槽位优先候选、9 个 VK 样本、动态 VK 偏移发现、有限链表锚点及阶段诊断 |
+| 完整复现 OpenArk 定位测试 | 独立兼容 IOCTL、原始占位 ID、实时 `.data`、固定 9 样本、管理员 TRX |
 | 显示热键进程归属和来源 | `ConfigForm.cs` 六列表格、`UiConstructionTests.cs` |
 | 驱动加载、卸载和状态提示 | `DriverServiceManager.cs`、配置页驱动控制区、服务管理测试 |
 | 驱动可复现构建 | `QuickKeyTips.Driver.sln`、WDK NuGet 还原项目、x64 Native PE 检查 |
@@ -34,6 +35,6 @@
 | 搜寻开源类似工程 | `docs/open-source-research.md` |
 | 本地自动验证 | `.codex/testing.md` |
 
-## 未执行项
+## 实机结论与未执行项
 
-未接入 CI，也未委托人工验证。Windows 11 23H2 Build 22631.7219 实机有 126 个占位注册成功；此前只对 128 槽全非空数组执行结构验证，可能跳过含两个空槽的真实表。新增成功槽位优先筛选版本未自动重新加载。驱动编译/链接、PE 属性、嵌入签名、协议请求与响应、偏移标志解析、异常边界、降级依赖和 STA UI 构造均已本地自动验证。旧应用实例已退出，不生成 `artifacts`，默认 Debug 应用和驱动输出均已更新。
+未接入 CI，也未委托人工验证。Windows 11 23H2 Build 22631.7219 管理员实机测试中，OpenArk 兼容路径和增强路径都注册成功 126 个占位并找到 128 槽候选表；兼容路径的固定 `0x1C` VK 样本失败，增强路径的动态 VK 搜索也失败。因此已完整复现并排除“本项目额外校验导致 OpenArk 路径失效”，但尚未获得该 Build 的真实内部节点布局，当前仍会自动降级为常用组合键占用探测。默认 Debug 应用和驱动输出均已更新，不生成 `artifacts`。
