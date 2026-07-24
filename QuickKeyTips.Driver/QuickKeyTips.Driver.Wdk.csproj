@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 仅用于将微软 WDK/SDK 包还原到标准 NuGet 缓存。 -->
+    <PackageDownload Include="Microsoft.Windows.WDK.x64" Version="[10.0.26100.6584]" />
+  </ItemGroup>
+</Project>

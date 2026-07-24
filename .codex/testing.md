@@ -1,6 +1,6 @@
 # 测试记录
 
-- 日期：2026-07-23
+- 日期：2026-07-24
 - 执行者：Codex
 - 验证方式：仅本地自动执行
 
@@ -15,7 +15,7 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 最终结果：
 
 ```text
-失败: 0，通过: 37，已跳过: 0，总计: 37
+失败: 0，通过: 44，已跳过: 0，总计: 44
 ```
 
 覆盖范围：
@@ -39,9 +39,24 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 17. 常用全局热键候选覆盖 Ctrl、Alt、Shift、Win 及其组合，且不重复。
 18. 指定 JSON 配置可导入并沿用进程名、热键和旧格式规范化。
 19. 配置中心包含三个指定分页，以及“文件 → 导入配置”和“帮助 → 关于”。
-20. OpenArk pack(1) 热键响应可解析进程、HWND、修饰键、VK、ID、PID、TID 和内核对象字段。
-21. OpenArk 修饰键和虚拟键可格式化为与现有配置一致的快捷键文本。
-22. 截断响应和超过 1024 项的异常响应会被拒绝；设置页显示真实枚举所需的六个结果列。
+20. 自有驱动协议响应可解析 Windows Build、标志、进程、64 位 HWND、修饰键、VK、ID、PID 和 TID。
+21. Magic、协议版本、结构尺寸、精确响应长度和 1024 项上限均强制校验。
+22. 自有驱动修饰键和虚拟键可格式化为与现有配置一致的快捷键文本。
+23. 服务状态查询不改变系统状态；签名错误 577 和策略阻止 1275 返回可执行说明。
+24. 设置页显示真实枚举所需的六个结果列，并可管理自有驱动加载状态。
+
+## 自有驱动构建
+
+命令：
+
+```text
+dotnet restore QuickKeyTips.Driver\QuickKeyTips.Driver.Wdk.csproj
+MSBuild.exe QuickKeyTips.Driver.sln /t:Rebuild /p:Configuration=Debug /p:Platform=x64
+```
+
+结果：C 源码在 `/W4 /WX` 下通过，x64 Native Driver 链接成功；生成 `QuickKeyTips/bin/Debug/net8.0-windows/win-x64/QuickKeyTipsDrv.sys`。
+
+PE 验证：Machine `8664 (x64)`、Subsystem `Native`、入口 `DriverEntry`，仅导入 `ntoskrnl.exe`。SHA-256 嵌入签名成功；因测试根证书未加入机器信任，信任链验证未通过，未执行实际驱动加载。
 
 ## Debug 构建
 

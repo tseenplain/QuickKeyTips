@@ -1,0 +1,47 @@
+#pragma once
+
+#include <devioctl.h>
+
+#define QKT_DEVICE_TYPE 0x8337
+#define QKT_PROTOCOL_MAGIC 0x48544B51UL
+#define QKT_PROTOCOL_VERSION 1
+#define QKT_MAX_HOTKEYS 1024
+#define QKT_PROCESS_NAME_LENGTH 64
+#define QKT_PLACEHOLDER_ID_BASE 0x6200
+#define QKT_PLACEHOLDER_MAX_VK 0x80
+#define QKT_MOD_ALT 0x0001
+#define QKT_MOD_CONTROL 0x0002
+#define QKT_MOD_SHIFT 0x0004
+#define QKT_MOD_WIN 0x0008
+#define QKT_MOD_NOREPEAT 0x4000
+
+#define IOCTL_QKT_ENUM_HOTKEYS \
+    CTL_CODE(QKT_DEVICE_TYPE, 0x800, METHOD_BUFFERED, FILE_READ_DATA)
+
+#define QKT_RESPONSE_FLAG_TABLE_FOUND 0x00000001UL
+#define QKT_RESPONSE_FLAG_TRUNCATED 0x00000002UL
+
+#pragma pack(push, 1)
+typedef struct _QKT_HOTKEY_RESPONSE_HEADER
+{
+    ULONG Magic;
+    USHORT Version;
+    USHORT HeaderSize;
+    ULONG ItemSize;
+    ULONG Count;
+    ULONG Flags;
+    ULONG WindowsBuildNumber;
+} QKT_HOTKEY_RESPONSE_HEADER, *PQKT_HOTKEY_RESPONSE_HEADER;
+
+typedef struct _QKT_HOTKEY_ITEM
+{
+    USHORT Modifiers;
+    USHORT AdditionalModifiers;
+    ULONG VirtualKey;
+    ULONG Identifier;
+    ULONG ProcessId;
+    ULONG ThreadId;
+    ULONGLONG WindowHandle;
+    UCHAR ProcessName[QKT_PROCESS_NAME_LENGTH];
+} QKT_HOTKEY_ITEM, *PQKT_HOTKEY_ITEM;
+#pragma pack(pop)

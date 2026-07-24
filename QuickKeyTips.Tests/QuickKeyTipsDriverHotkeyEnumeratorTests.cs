@@ -1,0 +1,107 @@
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
+using System.IO;
+using System.Text;
+
+namespace QuickKeyTips.Tests;
+
+[TestClass]
+public sealed class QuickKeyTipsDriverHotkeyEnumeratorTests
+{
+    [TestMethod]
+    public void ParseResponse_ValidVersionedItem_ReturnsAllFields()
+    {
+        byte[] response = CreateResponse(1, flags: 1, windowsBuild: 26100);
+        Span<byte> item = response.AsSpan(
+            QuickKeyTipsDriverHotkeyEnumerator.ResponseHeaderSize,
+            QuickKeyTipsDriverHotkeyEnumerator.ItemSize);
+        BitConverter.GetBytes((ushort)0x0003).CopyTo(item);
+        BitConverter.GetBytes((ushort)0x4000).CopyTo(item[2..]);
+        BitConverter.GetBytes((uint)'Q').CopyTo(item[4..]);
+        BitConverter.GetBytes(17u).CopyTo(item[8..]);
+        BitConverter.GetBytes(1234u).CopyTo(item[12..]);
+        BitConverter.GetBytes(5678u).CopyTo(item[16..]);
+        BitConverter.GetBytes(0x0000000012345678ul).CopyTo(item[20..]);
+        Encoding.ASCII.GetBytes("notepad.exe").CopyTo(item[28..]);
+
+        QuickKeyTipsDriverHotkeyResponse parsed =
+            QuickKeyTipsDriverHotkeyEnumerator.ParseResponse(response);
+        QuickKeyTipsDriverHotkeyEntry entry = parsed.Entries[0];
+
+        Assert.AreEqual(26100u, parsed.WindowsBuildNumber);
+        Assert.AreEqual(1u, parsed.Flags);
+        Assert.AreEqual("notepad.exe", entry.ProcessName);
+        Assert.AreEqual(0x0000000012345678ul, entry.WindowHandle);
+        Assert.AreEqual((ushort)0x0003, entry.Modifiers);
+        Assert.AreEqual((ushort)0x4000, entry.AdditionalModifiers);
+        Assert.AreEqual((uint)'Q', entry.VirtualKey);
+        Assert.AreEqual(17u, entry.Identifier);
+        Assert.AreEqual(1234u, entry.ProcessId);
+        Assert.AreEqual(5678u, entry.ThreadId);
+    }
+
+    [DataTestMethod]
+    [DataRow(0x0003u, 0x51u, "Ctrl+Alt+Q")]
+    [DataRow(0x000Cu, 0x7Bu, "Win+Shift+F12")]
+    [DataRow(0x0002u, 0xBFu, "Ctrl+/")]
+    public void FormatShortcut_FormatsDriverModifiers(uint modifiers, uint virtualKey, string expected)
+    {
+        Assert.AreEqual(
+            expected,
+            QuickKeyTipsDriverHotkeyEnumerator.FormatShortcut(modifiers, virtualKey));
+    }
+
+    [TestMethod]
+    public void ParseResponse_WrongMagic_ThrowsInvalidDataException()
+    {
+        byte[] response = CreateResponse(0, flags: 1, windowsBuild: 26100);
+        response[0] = 0;
+
+        Assert.ThrowsException<InvalidDataException>(() =>
+            QuickKeyTipsDriverHotkeyEnumerator.ParseResponse(response));
+    }
+
+    [TestMethod]
+    public void ParseResponse_IncompatibleVersion_ThrowsInvalidDataException()
+    {
+        byte[] response = CreateResponse(0, flags: 1, windowsBuild: 26100);
+        BitConverter.GetBytes((ushort)2).CopyTo(response, 4);
+
+        Assert.ThrowsException<InvalidDataException>(() =>
+            QuickKeyTipsDriverHotkeyEnumerator.ParseResponse(response));
+    }
+
+    [TestMethod]
+    public void ParseResponse_TruncatedItem_ThrowsInvalidDataException()
+    {
+        byte[] response = CreateResponse(1, flags: 1, windowsBuild: 26100)[..^1];
+
+        Assert.ThrowsException<InvalidDataException>(() =>
+            QuickKeyTipsDriverHotkeyEnumerator.ParseResponse(response));
+    }
+
+    [TestMethod]
+    public void ParseResponse_ExcessiveCount_ThrowsInvalidDataException()
+    {
+        byte[] response = CreateResponse(0, flags: 1, windowsBuild: 26100);
+        BitConverter.GetBytes(1025u).CopyTo(response, 12);
+
+        Assert.ThrowsException<InvalidDataException>(() =>
+            QuickKeyTipsDriverHotkeyEnumerator.ParseResponse(response));
+    }
+
+    private static byte[] CreateResponse(uint count, uint flags, uint windowsBuild)
+    {
+        var response = new byte[
+            QuickKeyTipsDriverHotkeyEnumerator.ResponseHeaderSize +
+            (count * QuickKeyTipsDriverHotkeyEnumerator.ItemSize)];
+        BitConverter.GetBytes(QuickKeyTipsDriverHotkeyEnumerator.ProtocolMagic).CopyTo(response, 0);
+        BitConverter.GetBytes(QuickKeyTipsDriverHotkeyEnumerator.ProtocolVersion).CopyTo(response, 4);
+        BitConverter.GetBytes((ushort)QuickKeyTipsDriverHotkeyEnumerator.ResponseHeaderSize).CopyTo(response, 6);
+        BitConverter.GetBytes((uint)QuickKeyTipsDriverHotkeyEnumerator.ItemSize).CopyTo(response, 8);
+        BitConverter.GetBytes(count).CopyTo(response, 12);
+        BitConverter.GetBytes(flags).CopyTo(response, 16);
+        BitConverter.GetBytes(windowsBuild).CopyTo(response, 20);
+        return response;
+    }
+}

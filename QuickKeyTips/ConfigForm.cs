@@ -29,6 +29,7 @@ public partial class ConfigForm : Form
     private TextBox toggleHotkeyBox = null!;
     private ListView occupiedHotkeysList = null!;
     private Label hotkeyScanStatusLabel = null!;
+    private Label driverStatusLabel = null!;
     private Button textColorButton = null!;
     private NumericUpDown fontSizeInput = null!;
     private NumericUpDown opacityInput = null!;
@@ -240,11 +241,13 @@ public partial class ConfigForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 3
+            RowCount = 4
         };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        Control driverControls = CreateDriverControls();
         var scanButton = CreatePrimaryButton("获取系统全局快捷键");
         scanButton.AutoSize = true;
         scanButton.Click += ScanGlobalHotkeys_Click;
@@ -254,7 +257,7 @@ public partial class ConfigForm : Form
         {
             AutoSize = true,
             ForeColor = Color.FromArgb(100, 116, 139),
-            Text = "优先使用已加载的 OpenArkDrv 真实枚举；不可用时自动降级为占用探测。",
+            Text = "优先使用 QuickKeyTipsDrv 真实枚举；不可用时自动降级为占用探测。",
             Margin = new Padding(10, 7, 0, 0)
         });
         hotkeyScanStatusLabel = new Label
@@ -278,11 +281,36 @@ public partial class ConfigForm : Form
         occupiedHotkeysList.Columns.Add("TID", 75);
         occupiedHotkeysList.Columns.Add("窗口句柄", 110);
         occupiedHotkeysList.Columns.Add("获取方式", 125);
-        layout.Controls.Add(buttonFlow, 0, 0);
-        layout.Controls.Add(hotkeyScanStatusLabel, 0, 1);
-        layout.Controls.Add(occupiedHotkeysList, 0, 2);
+        layout.Controls.Add(driverControls, 0, 0);
+        layout.Controls.Add(buttonFlow, 0, 1);
+        layout.Controls.Add(hotkeyScanStatusLabel, 0, 2);
+        layout.Controls.Add(occupiedHotkeysList, 0, 3);
         group.Controls.Add(layout);
         return group;
+    }
+
+    private Control CreateDriverControls()
+    {
+        var flow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            WrapContents = false,
+            Margin = Padding.Empty
+        };
+        Button loadButton = CreateSecondaryButton("加载自有驱动");
+        Button unloadButton = CreateSecondaryButton("卸载自有驱动");
+        loadButton.Click += LoadDriver_Click;
+        unloadButton.Click += UnloadDriver_Click;
+        driverStatusLabel = new Label
+        {
+            AutoSize = true,
+            Margin = new Padding(8, 7, 0, 0)
+        };
+        flow.Controls.Add(loadButton);
+        flow.Controls.Add(unloadButton);
+        flow.Controls.Add(driverStatusLabel);
+        UpdateDriverStatus();
+        return flow;
     }
 
     private TabPage CreateShortcutDisplayPage()
@@ -446,12 +474,12 @@ public partial class ConfigForm : Form
                     item.ProcessName,
                     item.ProcessId?.ToString() ?? string.Empty,
                     item.ThreadId?.ToString() ?? string.Empty,
-                    item.WindowHandle is uint windowHandle ? $"0x{windowHandle:X8}" : string.Empty,
+                    item.WindowHandle is ulong windowHandle ? $"0x{windowHandle:X16}" : string.Empty,
                     source
                 }));
             }
 
-            hotkeyScanStatusLabel.Text = result.Mode == GlobalHotkeyScanMode.OpenArkDriver
+            hotkeyScanStatusLabel.Text = result.Mode == GlobalHotkeyScanMode.QuickKeyTipsDriver
                 ? $"已枚举 {result.Items.Count} 个系统全局快捷键。{result.Detail}"
                 : $"已探测 {result.CandidateCount} 个常用组合，发现 {result.Items.Count} 个不可用。{result.Detail}";
         }
@@ -460,6 +488,45 @@ public partial class ConfigForm : Form
             occupiedHotkeysList.EndUpdate();
             UseWaitCursor = false;
         }
+    }
+
+    private void LoadDriver_Click(object? sender, EventArgs e)
+    {
+        UseWaitCursor = true;
+        try
+        {
+            DriverServiceManager.Load(out string message);
+            UpdateDriverStatus();
+            statusLabel.Text = message;
+        }
+        finally
+        {
+            UseWaitCursor = false;
+        }
+    }
+
+    private void UnloadDriver_Click(object? sender, EventArgs e)
+    {
+        UseWaitCursor = true;
+        try
+        {
+            DriverServiceManager.Unload(out string message);
+            UpdateDriverStatus();
+            statusLabel.Text = message;
+        }
+        finally
+        {
+            UseWaitCursor = false;
+        }
+    }
+
+    private void UpdateDriverStatus()
+    {
+        QuickKeyTipsDriverStatus status = DriverServiceManager.GetStatus();
+        driverStatusLabel.Text = $"状态：{status.Description}";
+        driverStatusLabel.ForeColor = status.State == QuickKeyTipsDriverState.Running
+            ? Color.FromArgb(22, 101, 52)
+            : Color.FromArgb(153, 27, 27);
     }
 
     private void ImportConfig_Click(object? sender, EventArgs e)

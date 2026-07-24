@@ -1,16 +1,19 @@
 {
-  "date": "2026-07-23",
+  "date": "2026-07-24",
   "executor": "Codex",
-  "objective": "参考 tseenplain/OpenArk 的真实枚举机制，完善 QuickKeyTips 获取当前系统全局热键的功能。",
+  "objective": "为自用场景实现 QuickKeyTips 自有内核热键枚举驱动，运行时不依赖 OpenArkDrv。",
   "deliverables": [
-    "可选 OpenArkDrv 真实热键枚举后端",
+    "独立 x64 WDM 只读热键枚举驱动与版本化协议",
+    "应用内驱动服务加载、卸载和状态显示",
     "无驱动时的 Win32 占用探测降级",
     "包含进程、PID/TID、窗口句柄与获取方式的设置页结果",
-    "OpenArk 协议解析和边界测试",
+    "自有协议解析、结构边界和驱动启动错误测试",
+    "可复现的 WDK NuGet 构建与测试签名文档",
     "本地 Debug 测试、构建、验证记录与 Git 提交"
   ],
   "constraints": [
-    "不复制、捆绑、安装或启动 OpenArk 内核驱动",
+    "运行时不连接、复制、捆绑或安装 OpenArk 内核驱动",
+    "驱动只读，不提供任意内存访问或热键删除操作",
     "驱动或协议不可用时自动降级且准确说明结果范围",
     "不生成 artifacts，直接更新默认 bin/Debug 输出",
     "不推送远程仓库，仅使用本地自动验证"

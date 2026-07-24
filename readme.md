@@ -17,7 +17,7 @@ QuickKeyTips 是一个 Windows 托盘工具：当用户切换到已配置的应�
 - 系统托盘支持打开配置中心、重新加载配置、打开配置目录和退出。
 - 系统托盘显示全局提示状态，也可用菜单手动暂停或启用。
 - 设置中心使用“全局快捷键 / 快捷键显示 / 快捷键样式”三个分页。
-- 可获取系统全局快捷键：检测到已加载的 OpenArkDrv 时枚举快捷键及进程、PID/TID、窗口句柄；否则自动探测常用组合的占用情况。
+- 可获取系统全局快捷键：加载项目自带的 `QuickKeyTipsDrv.sys` 后枚举快捷键及进程、PID/TID、64 位窗口句柄；驱动不可用时自动探测常用组合的占用情况。
 - 菜单栏支持从“文件”导入 JSON 配置，并可从“帮助”查看关于信息。
 - 进程名大小写无关，并自动补全 `.exe`。
 - 配置采用临时文件替换方式保存；损坏的 JSON 不会被默认值覆盖。
@@ -29,7 +29,7 @@ QuickKeyTips 是一个 Windows 托盘工具：当用户切换到已配置的应�
 3. 点击“从运行中选择”自动获取本机进程，搜索并勾选需要配置的应用；也可以手动新增。
 4. 选择“手动输入”编辑完整说明，或切换到“按键录入”后在快捷键单元格直接按组合键。
 5. 在“显示”列按进程启用或禁用提示；禁用不会删除该进程的说明。
-6. 在“全局快捷键”分页直接按下新的全局开关组合键，也可点击“获取系统全局快捷键”。若系统已加载兼容的 OpenArkDrv，将显示真实枚举及进程归属；否则自动降级为常用组合占用探测。
+6. 在“全局快捷键”分页直接按下新的全局开关组合键。以管理员身份运行时可加载/卸载自有驱动；点击“获取系统全局快捷键”会显示真实枚举及进程归属，驱动不可用时自动降级。
 7. 在“快捷键样式”分页调整显示效果；需要导入配置时使用“文件 → 导入配置”。
 8. 点击“保存并应用”；之后可按全局热键或使用托盘菜单暂停、恢复全部提示。
 9. 切换到已启用的对应应用，提示会自动出现在该窗口所在显示器左下角。
@@ -74,6 +74,8 @@ QuickKeyTips 是一个 Windows 托盘工具：当用户切换到已配置的应�
 dotnet restore QuickKeyTips.sln
 dotnet build QuickKeyTips.sln --configuration Debug
 dotnet test QuickKeyTips.sln --configuration Debug
+dotnet restore QuickKeyTips.Driver\QuickKeyTips.Driver.Wdk.csproj
+MSBuild.exe QuickKeyTips.Driver.sln /t:Rebuild /p:Configuration=Debug /p:Platform=x64
 ```
 
 Debug 可执行文件默认生成到：
@@ -82,6 +84,6 @@ Debug 可执行文件默认生成到：
 QuickKeyTips\bin\Debug\net8.0-windows\win-x64\QuickKeyTips.exe
 ```
 
-主项目配置为 Windows x64、自包含、单文件发布。开源同类工程的调研与设计取舍见 [docs/open-source-research.md](docs/open-source-research.md)。
+主项目配置为 Windows x64、自包含、单文件发布。驱动构建、测试签名与加载说明见 [QuickKeyTips.Driver/README.md](QuickKeyTips.Driver/README.md)，开源同类工程的调研与设计取舍见 [docs/open-source-research.md](docs/open-source-research.md)。
 
-> QuickKeyTips 不捆绑、安装或启动 OpenArkDrv。真实枚举依赖用户已自行加载的兼容驱动，并受 Windows 版本和 OpenArk 驱动实现限制；降级探测无法识别占用进程，也不包含低级键盘钩子或应用内快捷键。
+> QuickKeyTips 不再依赖 OpenArkDrv。自有驱动使用未公开的 win32k 内部结构，仅适合自用测试；Windows 版本不兼容、签名或权限不足时会自动降级。降级探测无法识别占用进程，也不包含低级键盘钩子或应用内快捷键。

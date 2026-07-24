@@ -1,11 +1,11 @@
 # 验证报告
 
-- 日期：2026-07-23
+- 日期：2026-07-24
 - 执行者：Codex
 
 ## 结论
 
-本次修改通过本地自动验证：Debug 测试 37/37 通过，默认 Debug 构建 0 警告、0 错误，`git diff --check` 未发现空白错误。
+本次修改通过本地自动验证：Debug 测试 44/44 通过，默认 Debug 应用构建及 x64 Native 驱动构建均成功，`git diff --check` 未发现空白错误。
 
 ## 验收映射
 
@@ -23,8 +23,10 @@
 | 全局启停及可配置系统热键 | `GlobalHotkey.cs`、`MainForm.cs`、`GlobalHotkeyTests.cs` |
 | 单进程启用或禁用显示 | `ConfigForm.cs` 显示列、`disabledProcesses` 配置往返与 UI 测试 |
 | 获取常用系统全局快捷键占用 | `GlobalHotkeyScanner.cs`、候选组合测试、全局快捷键分页 |
-| OpenArkDrv 真实枚举与自动降级 | `OpenArkHotkeyEnumerator.cs`、`GlobalHotkeyScanner.Scan`、OpenArk 响应解析测试 |
+| 自有驱动真实枚举与自动降级 | `QuickKeyTips.Driver/Driver.c`、`QuickKeyTipsDriverHotkeyEnumerator.cs`、协议解析测试 |
 | 显示热键进程归属和来源 | `ConfigForm.cs` 六列表格、`UiConstructionTests.cs` |
+| 驱动加载、卸载和状态提示 | `DriverServiceManager.cs`、配置页驱动控制区、服务管理测试 |
+| 驱动可复现构建 | `QuickKeyTips.Driver.sln`、WDK NuGet 还原项目、x64 Native PE 检查 |
 | 设置界面分页 | `ConfigForm.cs` 三个 `TabPage`、`UiConstructionTests.cs` |
 | 文件导入与帮助关于菜单 | `ShortcutConfigManager.LoadSettingsFromFile`、菜单 UI 与导入测试 |
 | 托盘勾选表示启用 | `MainForm.UpdateDisplayToggleMenu` |
@@ -33,4 +35,4 @@
 
 ## 未执行项
 
-未接入 CI，也未委托人工验证。当前机器未加载 OpenArkDrv，因此未执行真实内核热键表集成测试；二进制协议解析、异常边界、降级路径依赖和 STA UI 构造均由本地自动测试覆盖。旧实例已按用户指令退出，不生成 `artifacts`，默认 Debug 输出已完整构建。
+未接入 CI，也未委托人工验证。当前机器没有启用机器级测试证书信任和 Windows 测试签名模式，因此未执行自有驱动真实加载及内核热键表集成测试；驱动编译/链接、PE 属性、嵌入签名、协议解析、异常边界、降级依赖和 STA UI 构造均已本地自动验证。旧实例已退出，不生成 `artifacts`，默认 Debug 应用和驱动输出均已更新。

@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup Condition="'$(MSBuildProjectName)'=='QuickKeyTips.Driver.Wdk'">
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\wdk-restore\</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
+  </PropertyGroup>
+</Project>

@@ -1,5 +1,5 @@
 {
-  "date": "2026-07-23",
+  "date": "2026-07-24",
   "executor": "Codex",
   "location": {
     "entry": "QuickKeyTips/Program.cs",
@@ -8,21 +8,25 @@
     "configurationUi": "QuickKeyTips/ConfigForm.cs",
     "project": "QuickKeyTips/QuickKeyTips.csproj"
   },
-  "currentTask": "参考 OpenArk 完善当前系统全局热键获取功能",
+  "currentTask": "实现不依赖 OpenArk 的 QuickKeyTips 自有内核热键枚举驱动",
   "hotkeyLocation": {
     "scanner": "QuickKeyTips/GlobalHotkeyScanner.cs",
     "registration": "QuickKeyTips/GlobalHotkey.cs",
     "configurationUi": "QuickKeyTips/ConfigForm.cs",
-    "tests": "QuickKeyTips.Tests/GlobalHotkeyScannerTests.cs"
+    "driver": "QuickKeyTips.Driver/Driver.c",
+    "protocol": "QuickKeyTips.Driver/Shared/QuickKeyTipsDriverProtocol.h",
+    "serviceManager": "QuickKeyTips/DriverServiceManager.cs",
+    "tests": "QuickKeyTips.Tests/QuickKeyTipsDriverHotkeyEnumeratorTests.cs"
   },
-  "stack": ["C#", ".NET 8", "Windows Forms", "Win32 user32", "可选 OpenArkDrv DeviceIoControl"],
+  "stack": ["C#", ".NET 8", "Windows Forms", "WDM x64", "MSVC v143", "WDK 10.0.26100 NuGet", "Win32 SCM / DeviceIoControl"],
   "originalFlow": "预定义常用组合 -> RegisterHotKey 临时注册 -> 列出注册失败项",
   "testsBeforeChange": "31 项本地 Debug 测试",
   "observations": [
     "Windows 没有公开的完整全局热键枚举 API",
     "现有 RegisterHotKey 探测只能覆盖候选集合，不能返回占用进程",
     "OpenArk 通过内核驱动扫描 win32k 内部热键表，依赖未公开结构和系统版本",
-    "项目不应捆绑、安装或加载第三方内核驱动，必须保留无驱动降级路径"
+    "自有驱动需要测试签名、管理员权限和版本兼容检查",
+    "必须保留无驱动降级路径，未知表布局不得返回猜测结果"
   ],
   "sufficiency": {
     "interfaceContractKnown": true,

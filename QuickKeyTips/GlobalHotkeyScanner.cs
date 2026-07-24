@@ -7,7 +7,7 @@ namespace QuickKeyTips;
 
 public enum GlobalHotkeyScanMode
 {
-    OpenArkDriver,
+    QuickKeyTipsDriver,
     RegistrationProbe
 }
 
@@ -16,7 +16,7 @@ public sealed record GlobalHotkeyScanItem(
     string ProcessName,
     uint? ProcessId,
     uint? ThreadId,
-    uint? WindowHandle,
+    ulong? WindowHandle,
     string Source);
 
 public sealed record GlobalHotkeyScanResult(
@@ -26,7 +26,7 @@ public sealed record GlobalHotkeyScanResult(
     string Detail);
 
 /// <summary>
-/// 优先通过已加载的 OpenArkDrv 枚举系统热键，驱动不可用时降级为常用组合键占用探测。
+/// 优先通过 QuickKeyTips 自有驱动枚举系统热键，驱动不可用时降级为常用组合键占用探测。
 /// </summary>
 public static class GlobalHotkeyScanner
 {
@@ -78,16 +78,18 @@ public static class GlobalHotkeyScanner
 
     public static GlobalHotkeyScanResult Scan(IntPtr windowHandle)
     {
-        if (OpenArkHotkeyEnumerator.TryEnumerate(out IReadOnlyList<OpenArkHotkeyEntry> entries, out string reason))
+        if (QuickKeyTipsDriverHotkeyEnumerator.TryEnumerate(
+            out IReadOnlyList<QuickKeyTipsDriverHotkeyEntry> entries,
+            out string reason))
         {
             GlobalHotkeyScanItem[] items = entries
                 .Select(entry => new GlobalHotkeyScanItem(
-                    OpenArkHotkeyEnumerator.FormatShortcut(entry.Modifiers, entry.VirtualKey),
+                    QuickKeyTipsDriverHotkeyEnumerator.FormatShortcut(entry.Modifiers, entry.VirtualKey),
                     entry.ProcessName,
                     entry.ProcessId,
                     entry.ThreadId,
                     entry.WindowHandle,
-                    "OpenArkDrv 枚举"))
+                    "QuickKeyTipsDrv 枚举"))
                 .DistinctBy(item => new
                 {
                     item.Shortcut,
@@ -99,10 +101,10 @@ public static class GlobalHotkeyScanner
                 .ThenBy(item => item.ProcessId)
                 .ToArray();
             return new GlobalHotkeyScanResult(
-                GlobalHotkeyScanMode.OpenArkDriver,
+                GlobalHotkeyScanMode.QuickKeyTipsDriver,
                 items,
                 0,
-                "已通过 OpenArkDrv 读取 win32k 热键表。结果包含驱动可识别的注册进程信息。");
+                "已通过自有只读驱动读取 win32k 热键表。结果包含驱动可识别的注册进程信息。");
         }
 
         IReadOnlyList<string> unavailable = FindUnavailableCommonShortcuts(windowHandle);
