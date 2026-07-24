@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -65,6 +66,17 @@ public sealed class UiConstructionTests
                 CollectionAssert.AreEqual(
                     new[] { "快捷键", "进程", "PID", "TID", "窗口句柄", "获取方式" },
                     hotkeyList.Columns.Cast<ColumnHeader>().Select(column => column.Text).ToArray());
+                Assert.AreEqual(ColumnHeaderStyle.Clickable, hotkeyList.HeaderStyle);
+                RaiseColumnClick(hotkeyList, 2);
+                var ascendingSorter = hotkeyList.ListViewItemSorter as GlobalHotkeyListItemComparer;
+                Assert.IsNotNull(ascendingSorter);
+                Assert.AreEqual(2, ascendingSorter.ColumnIndex);
+                Assert.AreEqual(SortOrder.Ascending, ascendingSorter.Direction);
+                RaiseColumnClick(hotkeyList, 2);
+                var descendingSorter = hotkeyList.ListViewItemSorter as GlobalHotkeyListItemComparer;
+                Assert.IsNotNull(descendingSorter);
+                Assert.AreEqual(2, descendingSorter.ColumnIndex);
+                Assert.AreEqual(SortOrder.Descending, descendingSorter.Direction);
                 Assert.AreEqual("选择本地运行进程", processPickerForm.Text);
                 Assert.IsTrue(processPickerForm.Controls.Count > 0);
                 Assert.IsNotNull(processPickerForm.Icon);
@@ -90,6 +102,15 @@ public sealed class UiConstructionTests
         {
             throw capturedException;
         }
+    }
+
+    private static void RaiseColumnClick(ListView listView, int columnIndex)
+    {
+        MethodInfo? method = typeof(ListView).GetMethod(
+            "OnColumnClick",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.IsNotNull(method);
+        method.Invoke(listView, new object[] { new ColumnClickEventArgs(columnIndex) });
     }
 
     private static TControl FindControl<TControl>(Control parent)

@@ -15,7 +15,7 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 最终结果：
 
 ```text
-失败: 0，通过: 64，已跳过: 0，总计: 64
+失败: 0，通过: 69，已跳过: 0，总计: 69
 ```
 
 覆盖范围：
@@ -50,6 +50,7 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 28. 动态 VK 偏移标志可编码节点位移，并在界面中还原为实际十六进制字段偏移。
 29. 动态偏移编码覆盖最大 224 字节位移，对应实际 VK 偏移 `0xFC`。
 30. 单实例守卫覆盖首次获取、重复获取拒绝、释放后重获、重复释放和空名称边界。
+31. 系统全局快捷键结果表支持六列升降序；PID/TID 按十进制、窗口句柄按十六进制比较，空数值和非法列参数也有测试覆盖。
 
 ## 自有驱动构建
 
@@ -120,3 +121,12 @@ dotnet build QuickKeyTips.sln --no-restore --configuration Release
 - `dotnet test QuickKeyTips.sln --no-restore --configuration Debug`：64/64 通过，0 跳过、0 失败。
 - `dotnet build QuickKeyTips.sln --no-restore --configuration Debug`：0 警告、0 错误，默认 Debug 输出已更新。
 - 自动化桌面冒烟测试启动两个真实 `QuickKeyTips.exe`：首实例持续运行，第二实例显示标题 `QuickKeyTips` 和正文“应用程序已启动”；关闭提示后首实例仍保持运行，测试随后只终止自身创建的进程。
+
+## 系统全局快捷键排序验证
+
+- 首次默认测试和禁用 apphost 重试均被用户正在运行的 `QuickKeyTips.exe`（PID 39112）锁定 EXE/DLL，未进入测试执行，也未终止该用户进程。
+- 第三次使用项目内临时隔离输出执行 `dotnet test`：69/69 通过，0 跳过、0 失败；完成后清理隔离目录。
+- 比较器测试覆盖快捷键/进程/来源文本、PID/TID 十进制数值、HWND 十六进制数值、缺失数值、升降方向和参数边界。
+- UI 构造测试通过反射触发真实 `ListView.OnColumnClick`：第一次点击 PID 列设置升序，第二次点击同列切换为降序。
+- 用户退出 PID 39112 后，先执行 `dotnet restore QuickKeyTips.sln` 恢复已清理的 NuGet 资产清单，再原位构建默认 Debug 解决方案：0 警告、0 错误。
+- 默认 Debug 输出上的完整测试最终为 69/69 通过，0 跳过、0 失败；主程序成品保留在既有 `QuickKeyTips/bin/Debug/net8.0-windows/win-x64`。

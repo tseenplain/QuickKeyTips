@@ -161,3 +161,13 @@
 - 新增 `SingleInstanceGuard`，首实例持有 `Global\\QuickKeyTips.SingleInstance` 到应用消息循环结束；后续实例显示“应用程序已启动”并在创建 `MainForm` 前退出。
 - 新增首次获取、重复拒绝、释放后重获、重复释放和空名称测试；完整 Debug 测试 64/64 通过，默认 Debug 构建 0 警告、0 错误。
 - 自动化桌面冒烟测试启动两个真实 EXE，读取到第二实例标题 `QuickKeyTips`、正文“应用程序已启动”，关闭提示后首实例仍存活；测试只终止自身创建的两个进程。
+
+## 功能：系统全局快捷键结果排序
+
+- 复核 `ConfigForm` 列表创建、扫描填充、`GlobalHotkeyScanner` 默认排序及 UI 构造测试；发现表头被显式设置为 `Nonclickable`，且没有 `ListViewItemSorter`。
+- 新增六列比较器：快捷键、进程、来源按忽略大小写文本比较；PID/TID 按十进制无符号数值；窗口句柄去除 `0x` 后按十六进制无符号数值比较。
+- 列标题首次点击升序、同列再次点击降序，切换列时恢复升序；扫描刷新后重新应用当前列和方向。
+- 新增 5 项比较器测试，并增强 UI 构造测试以触发真实列点击事件；隔离输出下完整 Debug 测试 69/69 通过。
+- 默认输出测试两次被用户运行中的 PID 39112 锁定 EXE/DLL，均未进入测试执行；第三次使用 `.codex/sort-test-bin` 隔离输出成功，未终止用户进程，临时目录在验证后清理。
+- 用户退出 PID 39112 后恢复默认构建；因此前清理 `obj`，首次 `--no-restore` 仅报告缺少 `project.assets.json`，执行标准 `dotnet restore` 后原位构建成功，0 警告、0 错误。
+- 默认 Debug 输出完整测试 69/69 通过；JSON 解析、`git diff --check` 和测试进程残留检查均通过，未生成 `artifacts`。

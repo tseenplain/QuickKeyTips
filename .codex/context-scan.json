@@ -8,7 +8,7 @@
     "configurationUi": "QuickKeyTips/ConfigForm.cs",
     "project": "QuickKeyTips/QuickKeyTips.csproj"
   },
-  "currentTask": "限制 QuickKeyTips 只能运行一个进程，重复启动显示应用程序已启动",
+  "currentTask": "为系统全局快捷键列表增加按列升序/降序排序，并在扫描刷新后保持排序状态",
   "stack": [
     "C#",
     ".NET 8",
@@ -16,20 +16,58 @@
     "System.Threading.Mutex",
     "MSTest"
   ],
-  "originalFlow": "Program.Main 每次启动都直接创建 MainForm，多个进程可同时运行",
-  "testsBeforeChange": "61 项本地 Debug 测试",
+  "originalFlow": "系统全局快捷键扫描结果写入 ListView 后保持驱动返回顺序，列标题不可点击，用户无法按快捷键、进程、PID、TID、窗口句柄或来源整理结果",
+  "testsBeforeChange": "64 项本地 Debug 测试",
   "observations": [
-    "应用入口此前没有任何跨进程协调逻辑",
-    "System.Threading.Mutex 是 .NET/Windows 官方跨进程互斥机制，无需新增第三方依赖",
-    "互斥锁必须在 Application.Run 整个生命周期内保持引用与所有权",
-    "重复启动提示必须发生在 MainForm 构造之前，避免第二套托盘、热键和驱动状态",
-    "真实双进程冒烟测试可读取提示正文并确认首实例保持运行"
+    "系统全局快捷键结果使用 WinForms ListView，原有六列可直接作为排序键",
+    "PID 与 TID 必须按十进制数值排序，不能使用文本字典序",
+    "窗口句柄采用 0x 前缀十六进制显示，排序时必须解析为无符号数值",
+    "快捷键、进程和来源列适合使用忽略大小写的文本排序",
+    "ListViewItemSorter 可复用 WinForms 内置排序入口，无需新增第三方依赖",
+    "扫描刷新清空并重建条目，因此写入完成后需要显式重新应用当前排序"
   ],
   "sufficiency": {
     "interfaceContractKnown": true,
     "technologyChoiceKnown": true,
     "mainRisksKnown": true,
     "verificationKnown": true
+  },
+  "globalHotkeySorting": {
+    "ui": "QuickKeyTips/ConfigForm.cs",
+    "comparer": "QuickKeyTips/GlobalHotkeyListItemComparer.cs",
+    "unitTests": "QuickKeyTips.Tests/GlobalHotkeyListItemComparerTests.cs",
+    "uiTests": "QuickKeyTips.Tests/UiConstructionTests.cs",
+    "contract": "首次点击任意列按该列升序，再次点击同列切换为降序；切换列恢复升序；扫描刷新后保持当前列和方向",
+    "columns": {
+      "0": "快捷键：忽略大小写文本",
+      "1": "进程：忽略大小写文本",
+      "2": "PID：十进制数值",
+      "3": "TID：十进制数值",
+      "4": "窗口句柄：十六进制数值",
+      "5": "来源：忽略大小写文本"
+    },
+    "similarPatterns": [
+      "ConfigForm.cs：系统全局快捷键页已有固定六列及统一扫描刷新入口",
+      "ProcessPickerForm.cs：进程选择列表使用 ListView 子项承载进程名和 PID",
+      "UiConstructionTests.cs：通过反射构造窗体并验证控件属性和事件行为"
+    ],
+    "questions": [
+      {
+        "priority": "高",
+        "question": "数值列是否允许文本排序",
+        "decision": "不允许；PID/TID 使用十进制数值，句柄使用十六进制数值"
+      },
+      {
+        "priority": "高",
+        "question": "刷新扫描是否重置排序",
+        "decision": "不重置；重建列表后再次调用 Sort 保持用户选择"
+      },
+      {
+        "priority": "中",
+        "question": "首次点击和切换列的默认方向",
+        "decision": "均为升序，重复点击当前列才切换降序"
+      }
+    ]
   },
   "singleInstance": {
     "entry": "QuickKeyTips/Program.cs",

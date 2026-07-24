@@ -38,6 +38,8 @@ public partial class ConfigForm : Form
     private Panel overlayPreview = null!;
     private Label overlayPreviewLabel = null!;
     private Font? overlayPreviewFont;
+    private int hotkeySortColumn = -1;
+    private SortOrder hotkeySortDirection = SortOrder.None;
 
     public ConfigForm(
         Dictionary<string, string> data,
@@ -257,7 +259,7 @@ public partial class ConfigForm : Form
         {
             AutoSize = true,
             ForeColor = Color.FromArgb(100, 116, 139),
-            Text = "优先使用 QuickKeyTipsDrv 真实枚举；不可用时自动降级为占用探测。",
+            Text = "优先使用 QuickKeyTipsDrv 真实枚举；不可用时自动降级；点击列标题排序。",
             Margin = new Padding(10, 7, 0, 0)
         });
         hotkeyScanStatusLabel = new Label
@@ -273,7 +275,7 @@ public partial class ConfigForm : Form
             View = View.Details,
             FullRowSelect = true,
             GridLines = true,
-            HeaderStyle = ColumnHeaderStyle.Nonclickable
+            HeaderStyle = ColumnHeaderStyle.Clickable
         };
         occupiedHotkeysList.Columns.Add("快捷键", 155);
         occupiedHotkeysList.Columns.Add("进程", 160);
@@ -281,6 +283,7 @@ public partial class ConfigForm : Form
         occupiedHotkeysList.Columns.Add("TID", 75);
         occupiedHotkeysList.Columns.Add("窗口句柄", 110);
         occupiedHotkeysList.Columns.Add("获取方式", 125);
+        occupiedHotkeysList.ColumnClick += OccupiedHotkeysList_ColumnClick;
         layout.Controls.Add(driverControls, 0, 0);
         layout.Controls.Add(buttonFlow, 0, 1);
         layout.Controls.Add(hotkeyScanStatusLabel, 0, 2);
@@ -453,6 +456,36 @@ public partial class ConfigForm : Form
         statusLabel.Text = $"全局开关热键已设为 {shortcut}";
     }
 
+    private void OccupiedHotkeysList_ColumnClick(object? sender, ColumnClickEventArgs e)
+    {
+        if (e.Column == hotkeySortColumn)
+        {
+            hotkeySortDirection = hotkeySortDirection == SortOrder.Ascending
+                ? SortOrder.Descending
+                : SortOrder.Ascending;
+        }
+        else
+        {
+            hotkeySortColumn = e.Column;
+            hotkeySortDirection = SortOrder.Ascending;
+        }
+
+        ApplyHotkeyListSort();
+    }
+
+    private void ApplyHotkeyListSort()
+    {
+        if (hotkeySortColumn < 0 || hotkeySortDirection == SortOrder.None)
+        {
+            return;
+        }
+
+        occupiedHotkeysList.ListViewItemSorter = new GlobalHotkeyListItemComparer(
+            hotkeySortColumn,
+            hotkeySortDirection);
+        occupiedHotkeysList.Sort();
+    }
+
     private void ScanGlobalHotkeys_Click(object? sender, EventArgs e)
     {
         UseWaitCursor = true;
@@ -479,6 +512,7 @@ public partial class ConfigForm : Form
                 }));
             }
 
+            ApplyHotkeyListSort();
             hotkeyScanStatusLabel.Text = result.Mode == GlobalHotkeyScanMode.QuickKeyTipsDriver
                 ? $"已枚举 {result.Items.Count} 个系统全局快捷键。{result.Detail}"
                 : $"已探测 {result.CandidateCount} 个常用组合，发现 {result.Items.Count} 个不可用。{result.Detail}";
