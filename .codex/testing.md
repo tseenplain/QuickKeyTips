@@ -15,7 +15,7 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 最终结果：
 
 ```text
-失败: 0，通过: 52，已跳过: 0，总计: 52
+失败: 0，通过: 64，已跳过: 0，总计: 64
 ```
 
 覆盖范围：
@@ -49,6 +49,7 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 27. 新增 128 槽候选指针表阶段诊断；强匹配失败后使用 9 个 VK 掩码样本执行 OpenArk 风格结构性回退。
 28. 动态 VK 偏移标志可编码节点位移，并在界面中还原为实际十六进制字段偏移。
 29. 动态偏移编码覆盖最大 224 字节位移，对应实际 VK 偏移 `0xFC`。
+30. 单实例守卫覆盖首次获取、重复获取拒绝、释放后重获、重复释放和空名称边界。
 
 ## 自有驱动构建
 
@@ -113,3 +114,9 @@ dotnet build QuickKeyTips.sln --no-restore --configuration Release
 - 驱动 `/W4 /WX` 原位构建为 0 警告、0 错误；默认 Debug 解决方案测试 61/61 通过。
 - 首次最终集成运行成功枚举 218 条，但测试把 128 个哈希槽误当作 VK 上限并在 `VirtualKey <= 0x7F` 断言失败；Windows VK 可到 `0xFF`，修正为字节范围后重新运行。
 - 管理员集成测试最终通过：模式为 `OpenArkCompatible`，返回 217 条真实热键，并解析到 `explorer.exe`、`QQ.exe`、`Snipaste.exe` 等非零 PID；测试后驱动状态为 `Stopped`。原始 TRX 已在提交前作为可再生成测试产物清理，结果保留在本文件和验证报告中。
+
+## 单实例启动验证
+
+- `dotnet test QuickKeyTips.sln --no-restore --configuration Debug`：64/64 通过，0 跳过、0 失败。
+- `dotnet build QuickKeyTips.sln --no-restore --configuration Debug`：0 警告、0 错误，默认 Debug 输出已更新。
+- 自动化桌面冒烟测试启动两个真实 `QuickKeyTips.exe`：首实例持续运行，第二实例显示标题 `QuickKeyTips` 和正文“应用程序已启动”；关闭提示后首实例仍保持运行，测试随后只终止自身创建的进程。

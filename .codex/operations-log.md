@@ -153,3 +153,11 @@
 - 首次最终集成运行已成功枚举，但测试错误地把 128 个哈希槽当作 VK 最大值；真实结果包含 F18（VK `0x81`），将断言修正为 Windows VK 的字节范围。
 - 管理员实机集成测试最终通过：OpenArk 兼容模式返回 217 条真实热键，并解析到多个非零 PID 与进程名；测试后 `QuickKeyTipsDrv` 已确认停止。
 - Git 提交前清理 `.vs`、各项目 `obj`、测试 `bin`、旧 Release 输出和未跟踪诊断文件，约释放 188 MB；保留默认 `QuickKeyTips/bin/Debug` 成品、测试证书及已跟踪审计记录。
+
+## 功能：限制应用单实例运行
+
+- 当前会话没有 `sequential-thinking`、`shrimp-task-manager` 和 `code-index`；按降级约定使用显式分析、计划工具、`rg` 和本地自动验证。
+- 核对 `Program.Main`、`GlobalHotkey` 生命周期、窗体 `Dispose` 及现有 `MessageBox` 风格，选择官方 `System.Threading.Mutex` 作为进程间互斥机制。
+- 新增 `SingleInstanceGuard`，首实例持有 `Global\\QuickKeyTips.SingleInstance` 到应用消息循环结束；后续实例显示“应用程序已启动”并在创建 `MainForm` 前退出。
+- 新增首次获取、重复拒绝、释放后重获、重复释放和空名称测试；完整 Debug 测试 64/64 通过，默认 Debug 构建 0 警告、0 错误。
+- 自动化桌面冒烟测试启动两个真实 EXE，读取到第二实例标题 `QuickKeyTips`、正文“应用程序已启动”，关闭提示后首实例仍存活；测试只终止自身创建的两个进程。

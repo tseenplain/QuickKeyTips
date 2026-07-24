@@ -8,44 +8,56 @@
     "configurationUi": "QuickKeyTips/ConfigForm.cs",
     "project": "QuickKeyTips/QuickKeyTips.csproj"
   },
-  "currentTask": "移植 OpenArk 2026 会话状态定位路径并在 Windows 11 23H2 Build 22631 同机修复验证",
-  "hotkeyLocation": {
-    "scanner": "QuickKeyTips/GlobalHotkeyScanner.cs",
-    "registration": "QuickKeyTips/GlobalHotkey.cs",
-    "configurationUi": "QuickKeyTips/ConfigForm.cs",
-    "driver": "QuickKeyTips.Driver/Driver.c",
-    "protocol": "QuickKeyTips.Driver/Shared/QuickKeyTipsDriverProtocol.h",
-    "serviceManager": "QuickKeyTips/DriverServiceManager.cs",
-    "tests": "QuickKeyTips.Tests/QuickKeyTipsDriverHotkeyEnumeratorTests.cs"
-  },
+  "currentTask": "限制 QuickKeyTips 只能运行一个进程，重复启动显示应用程序已启动",
   "stack": [
     "C#",
     ".NET 8",
     "Windows Forms",
-    "WDM x64",
-    "MSVC v143",
-    "WDK 10.0.26100 NuGet",
-    "Win32 SCM / DeviceIoControl"
+    "System.Threading.Mutex",
+    "MSTest"
   ],
-  "originalFlow": "预定义常用组合 -> RegisterHotKey 临时注册 -> 列出注册失败项",
-  "testsBeforeChange": "31 项本地 Debug 测试",
+  "originalFlow": "Program.Main 每次启动都直接创建 MainForm，多个进程可同时运行",
+  "testsBeforeChange": "61 项本地 Debug 测试",
   "observations": [
-    "Windows 没有公开的完整全局热键枚举 API",
-    "现有 RegisterHotKey 探测只能覆盖候选集合，不能返回占用进程",
-    "OpenArk 通过内核驱动扫描 win32k 内部热键表，依赖未公开结构和系统版本",
-    "自有驱动需要测试签名、管理员权限和版本兼容检查",
-    "必须保留无驱动降级路径，未知表布局不得返回猜测结果",
-    "旧协议忽略部分占位热键注册失败，却要求 128 个槽位全部为内核指针",
-    "旧定位只检查链表头，无法识别同一 VK 链表后方的占位节点",
-    "公开旧源码固定使用 48 字节节点和 VK 偏移 0x1C，但当前 2026 二进制已增加 Windows 11 回退",
-    "OpenArk 2026 通过 win32ksgd!SGDGetUserSessionState 和 HKInsertHashElement 指令特征定位会话热键哈希表",
-    "本机 win32kfull 指令特征唯一且表偏移为 0x31C0",
-    "Build 22631 节点在 0x18 插入字段，所有权字段未平移，必须使用显式布局而非整体 NodeShift"
+    "应用入口此前没有任何跨进程协调逻辑",
+    "System.Threading.Mutex 是 .NET/Windows 官方跨进程互斥机制，无需新增第三方依赖",
+    "互斥锁必须在 Application.Run 整个生命周期内保持引用与所有权",
+    "重复启动提示必须发生在 MainForm 构造之前，避免第二套托盘、热键和驱动状态",
+    "真实双进程冒烟测试可读取提示正文并确认首实例保持运行"
   ],
   "sufficiency": {
     "interfaceContractKnown": true,
     "technologyChoiceKnown": true,
     "mainRisksKnown": true,
     "verificationKnown": true
+  },
+  "singleInstance": {
+    "entry": "QuickKeyTips/Program.cs",
+    "guard": "QuickKeyTips/SingleInstanceGuard.cs",
+    "tests": "QuickKeyTips.Tests/SingleInstanceGuardTests.cs",
+    "mutexName": "Global\\QuickKeyTips.SingleInstance",
+    "contract": "首实例持有互斥锁至消息循环结束；后续实例显示应用程序已启动且不创建 MainForm",
+    "similarPatterns": [
+      "GlobalHotkey.cs：注册资源由拥有者显式注销",
+      "MainForm.cs：窗体退出时确定性释放计时器、托盘和覆盖层资源",
+      "ConfigForm.cs / ProcessPickerForm.cs：MessageBox 使用明确标题、按钮和图标"
+    ],
+    "questions": [
+      {
+        "priority": "高",
+        "question": "互斥范围是否覆盖整台机器",
+        "decision": "使用 Global 命名空间满足只能一个进程的字面要求"
+      },
+      {
+        "priority": "高",
+        "question": "正常退出后能否再次启动",
+        "decision": "IDisposable 释放所有权并由单元测试覆盖"
+      },
+      {
+        "priority": "中",
+        "question": "如何避免测试与真实应用互相影响",
+        "decision": "测试使用随机 Local 互斥锁名称"
+      }
+    ]
   }
 }

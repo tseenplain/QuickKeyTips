@@ -57,7 +57,10 @@
 - [x] 独立兼容 IOCTL 完整复现 OpenArk 的模块、节区、连续指针、9 样本、占位 ID 与固定 VK 布局定位判据。
 - [x] 反汇编 OpenArk 2026 确认 `SGDGetUserSessionState`、`HKInsertHashElement` 指令特征和 Build 22631 节点字段布局。
 - [x] 管理员实机 TRX 证明 OpenArk 兼容模式返回非空真实热键，且至少一个条目解析出非零 PID 与进程名。
-- [x] 61 项本地 Debug 测试覆盖两种请求编码、IOCTL、兼容标志、新版阶段诊断、响应协议、边界、服务状态和既有功能。
+- [x] 64 项本地 Debug 测试覆盖两种请求编码、IOCTL、兼容标志、新版阶段诊断、响应协议、边界、服务状态和既有功能。
+- [x] `Global\\QuickKeyTips.SingleInstance` 命名互斥锁保证整台机器只运行一个应用实例，并由首实例持有到消息循环结束。
+- [x] 重复启动路径在初始化 WinForms 后显示“应用程序已启动”，不创建第二个 `MainForm`。
+- [x] 单元测试覆盖互斥、释放、重复释放和无效名称；真实双进程桌面冒烟测试验证提示文字及首实例存活。
 
 ## 遗留风险
 

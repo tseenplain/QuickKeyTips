@@ -5,7 +5,7 @@
 
 ## 结论
 
-本次 OpenArk 2026 兼容修改通过本地自动验证：Debug 测试 61/61 通过；默认 Debug 应用和含两个只读枚举 IOCTL 的 x64 Native 驱动均构建成功，驱动 `/W4 /WX` 为 0 警告、0 错误并重新签名。管理员实机测试已通过 OpenArk 2026 会话状态路径返回真实热键，并至少解析出一个非零 PID 与进程名。
+当前累计修改通过本地自动验证：Debug 测试 64/64 通过；默认 Debug 应用和含两个只读枚举 IOCTL 的 x64 Native 驱动均构建成功，驱动 `/W4 /WX` 为 0 警告、0 错误并重新签名。OpenArk 2026 会话状态路径可返回真实热键；应用单实例启动也已通过真实双进程桌面测试。
 
 ## 验收映射
 
@@ -32,9 +32,10 @@
 | 设置界面分页 | `ConfigForm.cs` 三个 `TabPage`、`UiConstructionTests.cs` |
 | 文件导入与帮助关于菜单 | `ShortcutConfigManager.LoadSettingsFromFile`、菜单 UI 与导入测试 |
 | 托盘勾选表示启用 | `MainForm.UpdateDisplayToggleMenu` |
+| 仅允许一个应用进程 | `Program.cs`、`SingleInstanceGuard.cs`、`SingleInstanceGuardTests.cs`、真实双进程冒烟测试 |
 | 搜寻开源类似工程 | `docs/open-source-research.md` |
 | 本地自动验证 | `.codex/testing.md` |
 
 ## 实机结论与未执行项
 
-未接入 CI，也未委托人工验证。通过反汇编本机 OpenArk 2026，确认其新版路径调用 `win32ksgd.sys!SGDGetUserSessionState`，并从 `win32kfull.sys` 指令特征取得本机会话热键表偏移 `0x31C0`。Windows 11 23H2 Build 22631.7219 管理员集成测试已使用 OpenArk 兼容模式返回 217 条真实热键，并解析到多个非零 PID 与进程名。默认 Debug 应用和驱动输出均已更新，不生成 `artifacts`。
+未接入 CI，也未委托人工验证。通过反汇编本机 OpenArk 2026，确认其新版路径调用 `win32ksgd.sys!SGDGetUserSessionState`，并从 `win32kfull.sys` 指令特征取得本机会话热键表偏移 `0x31C0`。Windows 11 23H2 Build 22631.7219 管理员集成测试已使用 OpenArk 兼容模式返回 217 条真实热键，并解析到多个非零 PID 与进程名。单实例冒烟测试读取到第二进程提示“应用程序已启动”，且首进程保持运行。默认 Debug 应用和驱动输出均已更新，不生成 `artifacts`。
