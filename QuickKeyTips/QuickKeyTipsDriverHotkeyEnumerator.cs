@@ -38,6 +38,8 @@ public static class QuickKeyTipsDriverHotkeyEnumerator
     private const uint ResponseFlagModuleFound = 0x00000004;
     private const uint ResponseFlagSectionFound = 0x00000008;
     private const uint ResponseFlagPointerTableFound = 0x00000010;
+    private const uint ResponseFlagDynamicVirtualKeyFound = 0x00000020;
+    private const int ResponseNodeShiftBits = 24;
     private const int MinimumPlaceholderCount = 12;
 
     public static bool TryEnumerate(
@@ -234,6 +236,13 @@ public static class QuickKeyTipsDriverHotkeyEnumerator
 
         if ((flags & ResponseFlagPointerTableFound) != 0)
         {
+            if ((flags & ResponseFlagDynamicVirtualKeyFound) != 0)
+            {
+                uint nodeShift = flags >> ResponseNodeShiftBits;
+                uint virtualKeyOffset = 0x1Cu + nodeShift;
+                return $"驱动已在节点偏移 0x{virtualKeyOffset:X} 找到 VK 字段，但占位 ID 或链指针布局仍不匹配；当前 Windows Build {windowsBuild}";
+            }
+
             return $"驱动已找到 128 槽候选指针表，但样本节点的 VK 字段不匹配；当前 Windows Build {windowsBuild} 的节点布局可能已变化";
         }
 

@@ -282,14 +282,16 @@ static NTSTATUS QktFindDataSection(
 
 static BOOLEAN QktReadHotkeyNode(
     _In_ PVOID Address,
+    _In_ ULONG NodeShift,
     _Out_ PQKT_INTERNAL_HOTKEY Node)
 {
-    if (!QktIsKernelPointer(Address))
+    if (!QktIsKernelPointer(Address) || NodeShift > 64 ||
+        (ULONG_PTR)Address > MAXULONG_PTR - NodeShift)
     {
         return FALSE;
     }
 
-    if (!NT_SUCCESS(QktCopyVirtual(Address, Node, sizeof(*Node))))
+    if (!NT_SUCCESS(QktCopyVirtual((PUCHAR)Address + NodeShift, Node, sizeof(*Node))))
     {
         return FALSE;
     }
@@ -326,7 +328,8 @@ static ULONG QktVirtualKeyFromSlot(_In_ ULONG Slot)
 static BOOLEAN QktChainContainsPlaceholder(
     _In_opt_ PVOID FirstNode,
     _In_ ULONG Slot,
-    _In_ const QKT_HOTKEY_REQUEST* Request)
+    _In_ const QKT_HOTKEY_REQUEST* Request,
+    _In_ ULONG NodeShift)
 {
     ULONG virtualKey = QktVirtualKeyFromSlot(Slot);
     ULONG expectedIdentifier = Request->PlaceholderIdentifierBase + virtualKey;
@@ -334,7 +337,7 @@ static BOOLEAN QktChainContainsPlaceholder(
     for (ULONG visited = 0; current != NULL && visited < 256; visited++)
     {
         QKT_INTERNAL_HOTKEY node;
-        if (!QktReadHotkeyNode(current, &node))
+        if (!QktReadHotkeyNode(current, NodeShift, &node))
         {
             return FALSE;
         }
@@ -352,7 +355,8 @@ static BOOLEAN QktChainContainsPlaceholder(
 
 static BOOLEAN QktValidateTable(
     _In_reads_(QKT_PLACEHOLDER_MAX_VK) PVOID* Table,
-    _In_ const QKT_HOTKEY_REQUEST* Request)
+    _In_ const QKT_HOTKEY_REQUEST* Request,
+    _In_ ULONG NodeShift)
 {
     for (ULONG slot = 0; slot < QKT_PLACEHOLDER_MAX_VK; slot++)
     {
@@ -362,7 +366,7 @@ static BOOLEAN QktValidateTable(
         }
 
         if (!QktIsKernelPointer(Table[slot]) ||
-            !QktChainContainsPlaceholder(Table[slot], slot, Request))
+            !QktChainContainsPlaceholder(Table[slot], slot, Request, NodeShift))
         {
             return FALSE;
         }
@@ -373,15 +377,17 @@ static BOOLEAN QktValidateTable(
 
 static BOOLEAN QktReadRawVirtualKey(
     _In_ PVOID NodeAddress,
+    _In_ ULONG NodeShift,
     _Out_ PULONG VirtualKey)
 {
-    if (!QktIsKernelPointer(NodeAddress))
+    if (!QktIsKernelPointer(NodeAddress) || NodeShift > 64 ||
+        (ULONG_PTR)NodeAddress > MAXULONG_PTR - NodeShift)
     {
         return FALSE;
     }
 
     PVOID virtualKeyAddress = (PUCHAR)NodeAddress +
-        FIELD_OFFSET(QKT_INTERNAL_HOTKEY, VirtualKey);
+        NodeShift + FIELD_OFFSET(QKT_INTERNAL_HOTKEY, VirtualKey);
     return NT_SUCCESS(QktCopyVirtual(
         virtualKeyAddress,
         VirtualKey,
@@ -389,14 +395,15 @@ static BOOLEAN QktReadRawVirtualKey(
 }
 
 static BOOLEAN QktValidateStructuralTable(
-    _In_reads_(QKT_PLACEHOLDER_MAX_VK) PVOID* Table)
+    _In_reads_(QKT_PLACEHOLDER_MAX_VK) PVOID* Table,
+    _In_ ULONG NodeShift)
 {
     static const ULONG samples[] = { 5, 10, 15, 20, 25, 30, 35, 40, 45 };
     for (ULONG index = 0; index < RTL_NUMBER_OF(samples); index++)
     {
         ULONG slot = samples[index];
         ULONG virtualKey = 0;
-        if (!QktReadRawVirtualKey(Table[slot], &virtualKey) ||
+        if (!QktReadRawVirtualKey(Table[slot], NodeShift, &virtualKey) ||
             (virtualKey & 0x7F) != slot)
         {
             return FALSE;
@@ -406,11 +413,39 @@ static BOOLEAN QktValidateStructuralTable(
     return TRUE;
 }
 
+static ULONG QktCountPlaceholderHeads(
+    _In_reads_(QKT_PLACEHOLDER_MAX_VK) PVOID* Table,
+    _In_ const QKT_HOTKEY_REQUEST* Request,
+    _In_ ULONG NodeShift)
+{
+    ULONG matches = 0;
+    for (ULONG slot = 0; slot < QKT_PLACEHOLDER_MAX_VK; slot++)
+    {
+        if (!QktIsRegisteredSlot(Request, slot))
+        {
+            continue;
+        }
+
+        QKT_INTERNAL_HOTKEY node;
+        ULONG virtualKey = QktVirtualKeyFromSlot(slot);
+        if (QktReadHotkeyNode(Table[slot], NodeShift, &node) &&
+            (node.VirtualKey & 0x7F) == slot &&
+            node.Identifier == Request->PlaceholderIdentifierBase + virtualKey)
+        {
+            matches++;
+        }
+    }
+
+    return matches;
+}
+
 static NTSTATUS QktLocateHotkeyTable(
     _In_ const QKT_HOTKEY_REQUEST* Request,
     _Outptr_result_buffer_(QKT_PLACEHOLDER_MAX_VK) PVOID** Table,
+    _Out_ PULONG NodeShift,
     _Inout_ PULONG DiagnosticFlags)
 {
+    *NodeShift = 0;
     PVOID imageBase = NULL;
     ULONG imageSize = 0;
     NTSTATUS status = QktFindWin32kModule(&imageBase, &imageSize);
@@ -457,7 +492,7 @@ static NTSTATUS QktLocateHotkeyTable(
             }
         }
 
-        if (registeredPointersValid && QktValidateTable(&pointers[start], Request))
+        if (registeredPointersValid && QktValidateTable(&pointers[start], Request, 0))
         {
             SIZE_T tableSize = QKT_PLACEHOLDER_MAX_VK * sizeof(PVOID);
             PVOID* result = (PVOID*)ExAllocatePoolWithTag(NonPagedPoolNx, tableSize, QKT_POOL_TAG);
@@ -489,8 +524,26 @@ static NTSTATUS QktLocateHotkeyTable(
         }
 
         *DiagnosticFlags |= QKT_RESPONSE_FLAG_POINTER_TABLE_FOUND;
-        if (QktValidateStructuralTable(&pointers[start]))
+        for (ULONG shift = 0; shift <= 64; shift += sizeof(ULONG))
         {
+            if (!QktValidateStructuralTable(&pointers[start], shift))
+            {
+                continue;
+            }
+
+            if (shift != 0)
+            {
+                *DiagnosticFlags |= QKT_RESPONSE_FLAG_DYNAMIC_VK_FOUND;
+                *DiagnosticFlags &= 0x00FFFFFFUL;
+                *DiagnosticFlags |= shift << QKT_RESPONSE_NODE_SHIFT_BITS;
+            }
+
+            if (shift != 0 &&
+                QktCountPlaceholderHeads(&pointers[start], Request, shift) < QKT_MIN_PLACEHOLDERS)
+            {
+                continue;
+            }
+
             SIZE_T tableSize = QKT_PLACEHOLDER_MAX_VK * sizeof(PVOID);
             PVOID* result = (PVOID*)ExAllocatePoolWithTag(NonPagedPoolNx, tableSize, QKT_POOL_TAG);
             if (result == NULL)
@@ -501,6 +554,7 @@ static NTSTATUS QktLocateHotkeyTable(
 
             RtlCopyMemory(result, &pointers[start], tableSize);
             *Table = result;
+            *NodeShift = shift;
             ExFreePoolWithTag(snapshot, QKT_POOL_TAG);
             return STATUS_SUCCESS;
         }
@@ -552,6 +606,7 @@ static VOID QktCaptureOwner(
 
 static VOID QktAppendChain(
     _In_opt_ PVOID FirstNode,
+    _In_ ULONG NodeShift,
     _Inout_ PQKT_HOTKEY_RESPONSE_HEADER Header,
     _Out_writes_(Capacity) PQKT_HOTKEY_ITEM Items,
     _In_ ULONG Capacity)
@@ -561,7 +616,7 @@ static VOID QktAppendChain(
     while (current != NULL && visited < 4096)
     {
         QKT_INTERNAL_HOTKEY node;
-        if (!QktReadHotkeyNode(current, &node))
+        if (!QktReadHotkeyNode(current, NodeShift, &node))
         {
             return;
         }
@@ -644,7 +699,12 @@ NTSTATUS QktEnumerateHotkeys(
     return STATUS_NOT_SUPPORTED;
 #else
     PVOID* table = NULL;
-    NTSTATUS status = QktLocateHotkeyTable(&request, &table, &header->Flags);
+    ULONG nodeShift = 0;
+    NTSTATUS status = QktLocateHotkeyTable(
+        &request,
+        &table,
+        &nodeShift,
+        &header->Flags);
     if (!NT_SUCCESS(status))
     {
         *Information = sizeof(*header);
@@ -661,7 +721,7 @@ NTSTATUS QktEnumerateHotkeys(
     PQKT_HOTKEY_ITEM items = (PQKT_HOTKEY_ITEM)((PUCHAR)SystemBuffer + sizeof(*header));
     for (ULONG virtualKey = 0; virtualKey < QKT_PLACEHOLDER_MAX_VK; virtualKey++)
     {
-        QktAppendChain(table[virtualKey], header, items, capacity);
+        QktAppendChain(table[virtualKey], nodeShift, header, items, capacity);
     }
 
     ExFreePoolWithTag(table, QKT_POOL_TAG);
