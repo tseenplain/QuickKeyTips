@@ -240,7 +240,7 @@ public static class QuickKeyTipsDriverHotkeyEnumerator
             {
                 uint nodeShift = flags >> ResponseNodeShiftBits;
                 uint virtualKeyOffset = 0x1Cu + nodeShift;
-                return $"驱动已在节点偏移 0x{virtualKeyOffset:X} 找到 VK 字段，但占位 ID 或链指针布局仍不匹配；当前 Windows Build {windowsBuild}";
+                return $"驱动已在节点偏移 0x{virtualKeyOffset:X} 找到 VK 字段，但候选表的占位 ID 或链指针布局仍不匹配；当前 Windows Build {windowsBuild}";
             }
 
             return $"驱动已找到 128 槽候选指针表，但样本节点的 VK 字段不匹配；当前 Windows Build {windowsBuild} 的节点布局可能已变化";

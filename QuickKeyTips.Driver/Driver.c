@@ -285,7 +285,7 @@ static BOOLEAN QktReadHotkeyNode(
     _In_ ULONG NodeShift,
     _Out_ PQKT_INTERNAL_HOTKEY Node)
 {
-    if (!QktIsKernelPointer(Address) || NodeShift > 64 ||
+    if (!QktIsKernelPointer(Address) || NodeShift > 224 ||
         (ULONG_PTR)Address > MAXULONG_PTR - NodeShift)
     {
         return FALSE;
@@ -380,7 +380,7 @@ static BOOLEAN QktReadRawVirtualKey(
     _In_ ULONG NodeShift,
     _Out_ PULONG VirtualKey)
 {
-    if (!QktIsKernelPointer(NodeAddress) || NodeShift > 64 ||
+    if (!QktIsKernelPointer(NodeAddress) || NodeShift > 224 ||
         (ULONG_PTR)NodeAddress > MAXULONG_PTR - NodeShift)
     {
         return FALSE;
@@ -492,20 +492,43 @@ static NTSTATUS QktLocateHotkeyTable(
             }
         }
 
-        if (registeredPointersValid && QktValidateTable(&pointers[start], Request, 0))
+        if (registeredPointersValid)
         {
-            SIZE_T tableSize = QKT_PLACEHOLDER_MAX_VK * sizeof(PVOID);
-            PVOID* result = (PVOID*)ExAllocatePoolWithTag(NonPagedPoolNx, tableSize, QKT_POOL_TAG);
-            if (result == NULL)
+            for (ULONG shift = 0; shift <= 224; shift += sizeof(ULONG))
             {
-                ExFreePoolWithTag(snapshot, QKT_POOL_TAG);
-                return STATUS_INSUFFICIENT_RESOURCES;
-            }
+                BOOLEAN exactMatch = shift == 0 &&
+                    QktValidateTable(&pointers[start], Request, shift);
+                if (!exactMatch &&
+                    !QktValidateStructuralTable(&pointers[start], shift))
+                {
+                    continue;
+                }
 
-            RtlCopyMemory(result, &pointers[start], tableSize);
-            *Table = result;
-            ExFreePoolWithTag(snapshot, QKT_POOL_TAG);
-            return STATUS_SUCCESS;
+                *DiagnosticFlags |= QKT_RESPONSE_FLAG_POINTER_TABLE_FOUND;
+                if (shift != 0)
+                {
+                    *DiagnosticFlags |= QKT_RESPONSE_FLAG_DYNAMIC_VK_FOUND;
+                    *DiagnosticFlags &= 0x00FFFFFFUL;
+                    *DiagnosticFlags |= shift << QKT_RESPONSE_NODE_SHIFT_BITS;
+                }
+
+                SIZE_T tableSize = QKT_PLACEHOLDER_MAX_VK * sizeof(PVOID);
+                PVOID* result = (PVOID*)ExAllocatePoolWithTag(
+                    NonPagedPoolNx,
+                    tableSize,
+                    QKT_POOL_TAG);
+                if (result == NULL)
+                {
+                    ExFreePoolWithTag(snapshot, QKT_POOL_TAG);
+                    return STATUS_INSUFFICIENT_RESOURCES;
+                }
+
+                RtlCopyMemory(result, &pointers[start], tableSize);
+                *Table = result;
+                *NodeShift = shift;
+                ExFreePoolWithTag(snapshot, QKT_POOL_TAG);
+                return STATUS_SUCCESS;
+            }
         }
 
         BOOLEAN allKernelPointers = TRUE;
@@ -524,7 +547,7 @@ static NTSTATUS QktLocateHotkeyTable(
         }
 
         *DiagnosticFlags |= QKT_RESPONSE_FLAG_POINTER_TABLE_FOUND;
-        for (ULONG shift = 0; shift <= 64; shift += sizeof(ULONG))
+        for (ULONG shift = 0; shift <= 224; shift += sizeof(ULONG))
         {
             if (!QktValidateStructuralTable(&pointers[start], shift))
             {

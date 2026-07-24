@@ -15,7 +15,7 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 最终结果：
 
 ```text
-失败: 0，通过: 51，已跳过: 0，总计: 51
+失败: 0，通过: 52，已跳过: 0，总计: 52
 ```
 
 覆盖范围：
@@ -48,6 +48,7 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 26. 定位失败可区分未找到 win32k 模块、未找到数据节和占位锚点不匹配，并包含实际 Windows Build。
 27. 新增 128 槽候选指针表阶段诊断；强匹配失败后使用 9 个 VK 掩码样本执行 OpenArk 风格结构性回退。
 28. 动态 VK 偏移标志可编码节点位移，并在界面中还原为实际十六进制字段偏移。
+29. 动态偏移编码覆盖最大 224 字节位移，对应实际 VK 偏移 `0xFC`。
 
 ## 自有驱动构建
 
@@ -60,7 +61,7 @@ MSBuild.exe QuickKeyTips.Driver.sln /t:Rebuild /p:Configuration=Debug /p:Platfor
 
 结果：C 源码在 `/W4 /WX` 下通过，x64 Native Driver 链接成功；生成 `QuickKeyTips/bin/Debug/net8.0-windows/win-x64/QuickKeyTipsDrv.sys`。
 
-PE 验证：Machine `8664 (x64)`、Subsystem `Native`、入口 `DriverEntry`，仅导入 `ntoskrnl.exe`。协议 v2 驱动 SHA-256 嵌入签名成功；`signtool /pa` 因测试根证书不受通用信任提供程序信任而返回失败。结构性回退已在 Windows 11 23H2 实机确认 128 槽候选表存在但旧 VK 偏移不匹配；新增动态偏移版本未自动重新加载。
+PE 验证：Machine `8664 (x64)`、Subsystem `Native`、入口 `DriverEntry`，仅导入 `ntoskrnl.exe`。协议 v2 驱动 SHA-256 嵌入签名成功；`signtool /pa` 因测试根证书不受通用信任提供程序信任而返回失败。实机反馈表明“128 槽全非空”候选可能不是实际热键表；新增成功槽位优先筛选版本未自动重新加载。
 
 ## Debug 构建
 
@@ -93,3 +94,4 @@ dotnet build QuickKeyTips.sln --no-restore --configuration Release
 - 首次重建 v2 驱动时旧服务仍在运行并锁定 `.sys`；普通令牌停止服务被拒绝，经 UAC 正常停止后重建成功。
 - 用户实测首版 v2 返回“126 个占位热键未匹配”；对照 OpenArk 原始源码后补充连续 128 指针与 9 个 VK 样本回退，并再次经 UAC 停止旧服务完成覆盖构建。
 - 用户实测结构性回退返回“128 槽候选指针表存在但 VK 字段不匹配”；新增 0 至 64 字节动态位移搜索与偏移诊断。
+- 动态偏移版本仍返回旧 VK 不匹配提示；结合 126/128 占位注册结果，确认实际表可能因两个未注册空槽被全非空条件跳过，改为先验证全部成功槽位并将搜索范围扩展至 224 字节。

@@ -5,7 +5,7 @@
 
 ## 结论
 
-本次修改通过本地自动验证：Debug 测试 51/51 通过，默认 Debug 应用构建及带动态节点偏移发现的协议 v2 x64 Native 驱动构建均成功，`git diff --check` 未发现空白错误。
+本次修改通过本地自动验证：Debug 测试 52/52 通过，默认 Debug 应用构建及成功槽位优先筛选的协议 v2 x64 Native 驱动构建均成功，`git diff --check` 未发现空白错误。
 
 ## 验收映射
 
@@ -24,7 +24,7 @@
 | 单进程启用或禁用显示 | `ConfigForm.cs` 显示列、`disabledProcesses` 配置往返与 UI 测试 |
 | 获取常用系统全局快捷键占用 | `GlobalHotkeyScanner.cs`、候选组合测试、全局快捷键分页 |
 | 自有驱动真实枚举与自动降级 | `QuickKeyTips.Driver/Driver.c`、`QuickKeyTipsDriverHotkeyEnumerator.cs`、协议解析测试 |
-| 修复当前会话热键表定位失败 | 成功槽位位图、有限链表锚点匹配、128 指针与 9 个 VK 样本回退、动态 VK 偏移发现及阶段诊断 |
+| 修复当前会话热键表定位失败 | 成功槽位优先候选、9 个 VK 样本、动态 VK 偏移发现、有限链表锚点及阶段诊断 |
 | 显示热键进程归属和来源 | `ConfigForm.cs` 六列表格、`UiConstructionTests.cs` |
 | 驱动加载、卸载和状态提示 | `DriverServiceManager.cs`、配置页驱动控制区、服务管理测试 |
 | 驱动可复现构建 | `QuickKeyTips.Driver.sln`、WDK NuGet 还原项目、x64 Native PE 检查 |
@@ -36,4 +36,4 @@
 
 ## 未执行项
 
-未接入 CI，也未委托人工验证。结构性回退已在 Windows 11 23H2 Build 22631.7219 实机确认连续 128 槽候选表存在，但旧 VK 偏移 `0x1C` 不匹配；新增动态偏移发现版本未自动重新加载。驱动编译/链接、PE 属性、嵌入签名、协议请求与响应、偏移标志解析、异常边界、降级依赖和 STA UI 构造均已本地自动验证。旧应用实例已退出，不生成 `artifacts`，默认 Debug 应用和驱动输出均已更新。
+未接入 CI，也未委托人工验证。Windows 11 23H2 Build 22631.7219 实机有 126 个占位注册成功；此前只对 128 槽全非空数组执行结构验证，可能跳过含两个空槽的真实表。新增成功槽位优先筛选版本未自动重新加载。驱动编译/链接、PE 属性、嵌入签名、协议请求与响应、偏移标志解析、异常边界、降级依赖和 STA UI 构造均已本地自动验证。旧应用实例已退出，不生成 `artifacts`，默认 Debug 应用和驱动输出均已更新。
