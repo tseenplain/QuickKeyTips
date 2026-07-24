@@ -37,6 +37,7 @@ public static class QuickKeyTipsDriverHotkeyEnumerator
     private const uint ResponseFlagTableFound = 0x00000001;
     private const uint ResponseFlagModuleFound = 0x00000004;
     private const uint ResponseFlagSectionFound = 0x00000008;
+    private const uint ResponseFlagPointerTableFound = 0x00000010;
     private const int MinimumPlaceholderCount = 12;
 
     public static bool TryEnumerate(
@@ -229,6 +230,11 @@ public static class QuickKeyTipsDriverHotkeyEnumerator
         if ((flags & ResponseFlagSectionFound) == 0)
         {
             return $"驱动已找到 win32k 模块，但未找到可扫描的数据节（Windows Build {windowsBuild}）";
+        }
+
+        if ((flags & ResponseFlagPointerTableFound) != 0)
+        {
+            return $"驱动已找到 128 槽候选指针表，但样本节点的 VK 字段不匹配；当前 Windows Build {windowsBuild} 的节点布局可能已变化";
         }
 
         return $"驱动已找到 win32k 数据节，但 {placeholderCount} 个已注册占位热键未匹配内部表；当前 Windows Build {windowsBuild} 的内部布局可能已变化";

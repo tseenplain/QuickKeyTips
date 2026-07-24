@@ -15,7 +15,7 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 最终结果：
 
 ```text
-失败: 0，通过: 49，已跳过: 0，总计: 49
+失败: 0，通过: 50，已跳过: 0，总计: 50
 ```
 
 覆盖范围：
@@ -46,6 +46,7 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 24. 设置页显示真实枚举所需的六个结果列，并可管理自有驱动加载状态。
 25. 协议 v2 请求编码 Magic、版本、结构尺寸、占位 ID 基址及 128 位成功槽位位图，VK 128 正确映射到槽 0。
 26. 定位失败可区分未找到 win32k 模块、未找到数据节和占位锚点不匹配，并包含实际 Windows Build。
+27. 新增 128 槽候选指针表阶段诊断；强匹配失败后使用 9 个 VK 掩码样本执行 OpenArk 风格结构性回退。
 
 ## 自有驱动构建
 
@@ -58,7 +59,7 @@ MSBuild.exe QuickKeyTips.Driver.sln /t:Rebuild /p:Configuration=Debug /p:Platfor
 
 结果：C 源码在 `/W4 /WX` 下通过，x64 Native Driver 链接成功；生成 `QuickKeyTips/bin/Debug/net8.0-windows/win-x64/QuickKeyTipsDrv.sys`。
 
-PE 验证：Machine `8664 (x64)`、Subsystem `Native`、入口 `DriverEntry`，仅导入 `ntoskrnl.exe`。协议 v2 驱动 SHA-256 嵌入签名成功；`signtool /pa` 因测试根证书不受通用信任提供程序信任而返回失败。旧协议 v1 驱动曾在当前 Windows 11 23H2 会话真实加载并返回定位失败；重建后的 v2 驱动未自动重新加载。
+PE 验证：Machine `8664 (x64)`、Subsystem `Native`、入口 `DriverEntry`，仅导入 `ntoskrnl.exe`。协议 v2 驱动 SHA-256 嵌入签名成功；`signtool /pa` 因测试根证书不受通用信任提供程序信任而返回失败。首版 v2 已在 Windows 11 23H2 实机确认模块和 `.data` 节可访问，但强占位匹配失败；新增结构性回退版本未自动重新加载。
 
 ## Debug 构建
 
@@ -89,3 +90,4 @@ dotnet build QuickKeyTips.sln --no-restore --configuration Release
 - 协议 v2 首次测试未执行：运行中的 `QuickKeyTips.exe` 锁定 Debug apphost；退出旧实例后解决。
 - 协议版本异常测试原先把版本 `2` 写死；协议升级为 v2 后改用“当前版本 + 1”。
 - 首次重建 v2 驱动时旧服务仍在运行并锁定 `.sys`；普通令牌停止服务被拒绝，经 UAC 正常停止后重建成功。
+- 用户实测首版 v2 返回“126 个占位热键未匹配”；对照 OpenArk 原始源码后补充连续 128 指针与 9 个 VK 样本回退，并再次经 UAC 停止旧服务完成覆盖构建。

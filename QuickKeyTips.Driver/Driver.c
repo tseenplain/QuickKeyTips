@@ -294,13 +294,6 @@ static BOOLEAN QktReadHotkeyNode(
         return FALSE;
     }
 
-    if (Node->VirtualKey > 0xFF ||
-        (Node->Modifiers & ~(QKT_MOD_ALT | QKT_MOD_CONTROL | QKT_MOD_SHIFT | QKT_MOD_WIN)) != 0 ||
-        (Node->AdditionalModifiers & ~QKT_MOD_NOREPEAT) != 0)
-    {
-        return FALSE;
-    }
-
     return Node->Next == NULL || QktIsKernelPointer(Node->Next);
 }
 
@@ -346,7 +339,7 @@ static BOOLEAN QktChainContainsPlaceholder(
             return FALSE;
         }
 
-        if (node.VirtualKey == virtualKey && node.Identifier == expectedIdentifier)
+        if ((node.VirtualKey & 0x7F) == Slot && node.Identifier == expectedIdentifier)
         {
             return TRUE;
         }
@@ -370,6 +363,41 @@ static BOOLEAN QktValidateTable(
 
         if (!QktIsKernelPointer(Table[slot]) ||
             !QktChainContainsPlaceholder(Table[slot], slot, Request))
+        {
+            return FALSE;
+        }
+    }
+
+    return TRUE;
+}
+
+static BOOLEAN QktReadRawVirtualKey(
+    _In_ PVOID NodeAddress,
+    _Out_ PULONG VirtualKey)
+{
+    if (!QktIsKernelPointer(NodeAddress))
+    {
+        return FALSE;
+    }
+
+    PVOID virtualKeyAddress = (PUCHAR)NodeAddress +
+        FIELD_OFFSET(QKT_INTERNAL_HOTKEY, VirtualKey);
+    return NT_SUCCESS(QktCopyVirtual(
+        virtualKeyAddress,
+        VirtualKey,
+        sizeof(*VirtualKey)));
+}
+
+static BOOLEAN QktValidateStructuralTable(
+    _In_reads_(QKT_PLACEHOLDER_MAX_VK) PVOID* Table)
+{
+    static const ULONG samples[] = { 5, 10, 15, 20, 25, 30, 35, 40, 45 };
+    for (ULONG index = 0; index < RTL_NUMBER_OF(samples); index++)
+    {
+        ULONG slot = samples[index];
+        ULONG virtualKey = 0;
+        if (!QktReadRawVirtualKey(Table[slot], &virtualKey) ||
+            (virtualKey & 0x7F) != slot)
         {
             return FALSE;
         }
@@ -429,23 +457,53 @@ static NTSTATUS QktLocateHotkeyTable(
             }
         }
 
-        if (!registeredPointersValid || !QktValidateTable(&pointers[start], Request))
+        if (registeredPointersValid && QktValidateTable(&pointers[start], Request))
+        {
+            SIZE_T tableSize = QKT_PLACEHOLDER_MAX_VK * sizeof(PVOID);
+            PVOID* result = (PVOID*)ExAllocatePoolWithTag(NonPagedPoolNx, tableSize, QKT_POOL_TAG);
+            if (result == NULL)
+            {
+                ExFreePoolWithTag(snapshot, QKT_POOL_TAG);
+                return STATUS_INSUFFICIENT_RESOURCES;
+            }
+
+            RtlCopyMemory(result, &pointers[start], tableSize);
+            *Table = result;
+            ExFreePoolWithTag(snapshot, QKT_POOL_TAG);
+            return STATUS_SUCCESS;
+        }
+
+        BOOLEAN allKernelPointers = TRUE;
+        for (ULONG slot = 0; slot < QKT_PLACEHOLDER_MAX_VK; slot++)
+        {
+            if (!QktIsKernelPointer(pointers[start + slot]))
+            {
+                allKernelPointers = FALSE;
+                break;
+            }
+        }
+
+        if (!allKernelPointers)
         {
             continue;
         }
 
-        SIZE_T tableSize = QKT_PLACEHOLDER_MAX_VK * sizeof(PVOID);
-        PVOID* result = (PVOID*)ExAllocatePoolWithTag(NonPagedPoolNx, tableSize, QKT_POOL_TAG);
-        if (result == NULL)
+        *DiagnosticFlags |= QKT_RESPONSE_FLAG_POINTER_TABLE_FOUND;
+        if (QktValidateStructuralTable(&pointers[start]))
         {
-            ExFreePoolWithTag(snapshot, QKT_POOL_TAG);
-            return STATUS_INSUFFICIENT_RESOURCES;
-        }
+            SIZE_T tableSize = QKT_PLACEHOLDER_MAX_VK * sizeof(PVOID);
+            PVOID* result = (PVOID*)ExAllocatePoolWithTag(NonPagedPoolNx, tableSize, QKT_POOL_TAG);
+            if (result == NULL)
+            {
+                ExFreePoolWithTag(snapshot, QKT_POOL_TAG);
+                return STATUS_INSUFFICIENT_RESOURCES;
+            }
 
-        RtlCopyMemory(result, &pointers[start], tableSize);
-        *Table = result;
-        ExFreePoolWithTag(snapshot, QKT_POOL_TAG);
-        return STATUS_SUCCESS;
+            RtlCopyMemory(result, &pointers[start], tableSize);
+            *Table = result;
+            ExFreePoolWithTag(snapshot, QKT_POOL_TAG);
+            return STATUS_SUCCESS;
+        }
     }
 
     ExFreePoolWithTag(snapshot, QKT_POOL_TAG);

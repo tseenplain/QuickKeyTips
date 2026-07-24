@@ -34,6 +34,7 @@ public sealed class QuickKeyTipsDriverHotkeyEnumeratorTests
     [DataRow(0u, "win32k 模块")]
     [DataRow(0x00000004u, "数据节")]
     [DataRow(0x0000000Cu, "内部布局可能已变化")]
+    [DataRow(0x0000001Cu, "候选指针表")]
     public void DescribeLocationFailure_ReportsFailedLocatorStage(uint flags, string expectedText)
     {
         string reason = QuickKeyTipsDriverHotkeyEnumerator.DescribeLocationFailure(flags, 37, 22631);
