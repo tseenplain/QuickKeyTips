@@ -61,7 +61,7 @@ MSBuild.exe QuickKeyTips.Driver.sln /t:Rebuild /p:Configuration=Debug /p:Platfor
 
 结果：C 源码在 `/W4 /WX` 下通过，x64 Native Driver 链接成功；生成 `QuickKeyTips/bin/Debug/net8.0-windows/win-x64/QuickKeyTipsDrv.sys`。
 
-PE 验证：Machine `8664 (x64)`、Subsystem `Native`、入口 `DriverEntry`，仅导入 `ntoskrnl.exe`。协议 v2 驱动 SHA-256 嵌入签名成功；`signtool /pa` 因测试根证书不受通用信任提供程序信任而返回失败。实机反馈表明“128 槽全非空”候选可能不是实际热键表；新增成功槽位优先筛选版本未自动重新加载。
+PE 验证：Machine `8664 (x64)`、Subsystem `Native`、入口 `DriverEntry`，仅导入 `ntoskrnl.exe`。协议 v2 驱动已使用现有测试证书嵌入 SHA-256 签名；新增导入 `RtlFindExportedRoutineByName` 由 `ntoskrnl.exe` 提供。
 
 ## Debug 构建
 
@@ -104,3 +104,12 @@ dotnet build QuickKeyTips.sln --no-restore --configuration Release
 - 新驱动已嵌入 SHA-256 测试签名并由 SCM 成功加载为 Running；`signtool /kp` 仍因本机自签名根不受通用内核信任提供程序信任而返回链不受信任。
 - 管理员集成测试记录：`.codex/openark-integration.trx`。该测试按预期失败并保留完整诊断，证明 IOCTL 已执行而定位未成功：OpenArk 兼容路径与增强路径均注册 126 个占位并找到 128 槽候选表，固定/动态 VK 校验均失败。
 - 最终驱动工程启用 MSVC `/utf-8` 后再次原位重建并签名；恢复集成测试环境门控后的解决方案测试为 58/58 通过，QuickKeyTipsDrv 最终状态为 Stopped。
+
+## OpenArk 2026 会话状态路径验证
+
+- 反汇编本机 `OpenArk64.exe` 及内嵌 2026-05-18 版驱动，确认新版通过 `win32ksgd.sys!SGDGetUserSessionState` 获取当前会话状态。
+- 本机 `win32kfull.sys` 可执行节唯一匹配 `48 8B 94 D8 [disp32] 48 89 57 30`，解析得到热键表偏移 `0x31C0`。
+- Build 22631 显式节点布局验证为 ThreadInfo `0x00`、WindowInfo `0x10`、Modifiers `0x20`、AdditionalModifiers `0x22`、VK `0x24`、ID `0x28`、Next `0x30`。
+- 驱动 `/W4 /WX` 原位构建为 0 警告、0 错误；默认 Debug 解决方案测试 61/61 通过。
+- 首次最终集成运行成功枚举 218 条，但测试把 128 个哈希槽误当作 VK 上限并在 `VirtualKey <= 0x7F` 断言失败；Windows VK 可到 `0xFF`，修正为字节范围后重新运行。
+- 管理员集成测试最终通过：模式为 `OpenArkCompatible`，返回 217 条真实热键，并解析到 `explorer.exe`、`QQ.exe`、`Snipaste.exe` 等非零 PID；测试后驱动状态为 `Stopped`。原始 TRX 已在提交前作为可再生成测试产物清理，结果保留在本文件和验证报告中。

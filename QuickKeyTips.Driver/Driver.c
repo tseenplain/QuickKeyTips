@@ -56,6 +56,20 @@ typedef struct _QKT_INTERNAL_HOTKEY
     PVOID Next;
 } QKT_INTERNAL_HOTKEY, *PQKT_INTERNAL_HOTKEY;
 
+typedef struct _QKT_INTERNAL_HOTKEY_WIN11
+{
+    PVOID ThreadInfo;
+    PVOID Callback;
+    PVOID WindowInfo;
+    PVOID Reserved;
+    USHORT Modifiers;
+    USHORT AdditionalModifiers;
+    ULONG VirtualKey;
+    ULONG Identifier;
+    ULONG Padding;
+    PVOID Next;
+} QKT_INTERNAL_HOTKEY_WIN11, *PQKT_INTERNAL_HOTKEY_WIN11;
+
 typedef struct _QKT_INTERNAL_THREAD_INFO
 {
     PETHREAD Thread;
@@ -71,6 +85,13 @@ C_ASSERT(sizeof(QKT_HOTKEY_ITEM) == 92);
 C_ASSERT(sizeof(QKT_HOTKEY_REQUEST) == 32);
 C_ASSERT(FIELD_OFFSET(QKT_INTERNAL_HOTKEY, Next) == 40);
 C_ASSERT(sizeof(QKT_INTERNAL_HOTKEY) == 48);
+C_ASSERT(FIELD_OFFSET(QKT_INTERNAL_HOTKEY_WIN11, Modifiers) == 32);
+C_ASSERT(FIELD_OFFSET(QKT_INTERNAL_HOTKEY_WIN11, VirtualKey) == 36);
+C_ASSERT(FIELD_OFFSET(QKT_INTERNAL_HOTKEY_WIN11, Identifier) == 40);
+C_ASSERT(FIELD_OFFSET(QKT_INTERNAL_HOTKEY_WIN11, Next) == 48);
+C_ASSERT(sizeof(QKT_INTERNAL_HOTKEY_WIN11) == 56);
+
+#define QKT_NODE_LAYOUT_WIN11 MAXULONG
 
 NTSYSAPI NTSTATUS NTAPI ZwQuerySystemInformation(
     _In_ SYSTEM_INFORMATION_CLASS_PRIVATE SystemInformationClass,
@@ -78,7 +99,13 @@ NTSYSAPI NTSTATUS NTAPI ZwQuerySystemInformation(
     _In_ ULONG SystemInformationLength,
     _Out_opt_ PULONG ReturnLength);
 
+NTSYSAPI PVOID NTAPI RtlFindExportedRoutineByName(
+    _In_ PVOID ImageBase,
+    _In_ PCCH RoutineName);
+
 NTKERNELAPI PCHAR PsGetProcessImageFileName(_In_ PEPROCESS Process);
+
+typedef PVOID(NTAPI* QKT_GET_USER_SESSION_STATE)(VOID);
 
 static PDEVICE_OBJECT QktDeviceObject;
 static UNICODE_STRING QktSymbolicLink;
@@ -148,10 +175,14 @@ static BOOLEAN QktAsciiEndsWithInsensitive(
     return TRUE;
 }
 
-static NTSTATUS QktFindWin32kModule(
+static NTSTATUS QktFindSystemModule(
+    _In_z_ const CHAR* ModuleName,
     _Out_ PVOID* ImageBase,
     _Out_ PULONG ImageSize)
 {
+    *ImageBase = NULL;
+    *ImageSize = 0;
+
     ULONG required = 0;
     NTSTATUS status = ZwQuerySystemInformation(
         QktSystemModuleInformation,
@@ -184,41 +215,37 @@ static NTSTATUS QktFindWin32kModule(
         return status;
     }
 
-    PVOID fallbackBase = NULL;
-    ULONG fallbackSize = 0;
     for (ULONG index = 0; index < modules->NumberOfModules; index++)
     {
         PQKT_SYSTEM_MODULE_ENTRY module = &modules->Modules[index];
         ULONG pathLength = 0;
-        while (pathLength < RTL_NUMBER_OF(module->FullPathName) && module->FullPathName[pathLength] != 0)
+        while (pathLength < RTL_NUMBER_OF(module->FullPathName) &&
+            module->FullPathName[pathLength] != 0)
         {
             pathLength++;
         }
 
-        if (QktAsciiEndsWithInsensitive(module->FullPathName, pathLength, "win32kfull.sys"))
+        if (QktAsciiEndsWithInsensitive(module->FullPathName, pathLength, ModuleName))
         {
             *ImageBase = module->ImageBase;
             *ImageSize = module->ImageSize;
             ExFreePoolWithTag(modules, QKT_POOL_TAG);
             return STATUS_SUCCESS;
         }
-
-        if (QktAsciiEndsWithInsensitive(module->FullPathName, pathLength, "win32k.sys"))
-        {
-            fallbackBase = module->ImageBase;
-            fallbackSize = module->ImageSize;
-        }
     }
 
     ExFreePoolWithTag(modules, QKT_POOL_TAG);
-    if (fallbackBase == NULL)
-    {
-        return STATUS_NOT_FOUND;
-    }
+    return STATUS_NOT_FOUND;
+}
 
-    *ImageBase = fallbackBase;
-    *ImageSize = fallbackSize;
-    return STATUS_SUCCESS;
+static NTSTATUS QktFindWin32kModule(
+    _Out_ PVOID* ImageBase,
+    _Out_ PULONG ImageSize)
+{
+    NTSTATUS status = QktFindSystemModule("win32kfull.sys", ImageBase, ImageSize);
+    return NT_SUCCESS(status)
+        ? status
+        : QktFindSystemModule("win32k.sys", ImageBase, ImageSize);
 }
 
 static NTSTATUS QktFindDataSection(
@@ -280,13 +307,146 @@ static NTSTATUS QktFindDataSection(
     return STATUS_NOT_FOUND;
 }
 
+static NTSTATUS QktFindSessionHotkeyOffset(
+    _In_ PVOID ImageBase,
+    _In_ ULONG ImageSize,
+    _Out_ PULONG HotkeyOffset)
+{
+    static const UCHAR firstPattern[] = { 0x48, 0x8B, 0x94, 0xD8 };
+    static const UCHAR secondPattern[] = { 0x48, 0x89, 0x57, 0x30 };
+
+    IMAGE_DOS_HEADER dosHeader;
+    NTSTATUS status = QktCopyVirtual(ImageBase, &dosHeader, sizeof(dosHeader));
+    if (!NT_SUCCESS(status) || dosHeader.e_magic != IMAGE_DOS_SIGNATURE ||
+        dosHeader.e_lfanew <= 0 || (ULONG)dosHeader.e_lfanew >= ImageSize)
+    {
+        return STATUS_INVALID_IMAGE_FORMAT;
+    }
+
+    PVOID ntAddress = (PUCHAR)ImageBase + dosHeader.e_lfanew;
+    IMAGE_NT_HEADERS64 ntHeaders;
+    status = QktCopyVirtual(ntAddress, &ntHeaders, sizeof(ntHeaders));
+    if (!NT_SUCCESS(status) || ntHeaders.Signature != IMAGE_NT_SIGNATURE ||
+        ntHeaders.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
+        ntHeaders.FileHeader.NumberOfSections == 0 ||
+        ntHeaders.FileHeader.NumberOfSections > 96)
+    {
+        return STATUS_INVALID_IMAGE_FORMAT;
+    }
+
+    PVOID sectionAddress = (PUCHAR)ntAddress +
+        FIELD_OFFSET(IMAGE_NT_HEADERS64, OptionalHeader) +
+        ntHeaders.FileHeader.SizeOfOptionalHeader;
+    ULONG matchCount = 0;
+    ULONG matchedOffset = 0;
+    for (USHORT sectionIndex = 0;
+        sectionIndex < ntHeaders.FileHeader.NumberOfSections;
+        sectionIndex++)
+    {
+        IMAGE_SECTION_HEADER section;
+        status = QktCopyVirtual(
+            (PUCHAR)sectionAddress + (sectionIndex * sizeof(section)),
+            &section,
+            sizeof(section));
+        if (!NT_SUCCESS(status))
+        {
+            return status;
+        }
+
+        ULONG size = section.Misc.VirtualSize;
+        if ((section.Characteristics & IMAGE_SCN_CNT_CODE) == 0 ||
+            size < 12 || size > (16 * 1024 * 1024) ||
+            section.VirtualAddress >= ImageSize ||
+            size > ImageSize - section.VirtualAddress)
+        {
+            continue;
+        }
+
+        PUCHAR snapshot = (PUCHAR)ExAllocatePoolWithTag(
+            NonPagedPoolNx,
+            size,
+            QKT_POOL_TAG);
+        if (snapshot == NULL)
+        {
+            return STATUS_INSUFFICIENT_RESOURCES;
+        }
+
+        status = QktCopyVirtual(
+            (PUCHAR)ImageBase + section.VirtualAddress,
+            snapshot,
+            size);
+        if (!NT_SUCCESS(status))
+        {
+            ExFreePoolWithTag(snapshot, QKT_POOL_TAG);
+            return status;
+        }
+
+        for (ULONG index = 0; index + 12 <= size; index++)
+        {
+            if (RtlCompareMemory(&snapshot[index], firstPattern, sizeof(firstPattern)) !=
+                    sizeof(firstPattern) ||
+                RtlCompareMemory(&snapshot[index + 8], secondPattern, sizeof(secondPattern)) !=
+                    sizeof(secondPattern))
+            {
+                continue;
+            }
+
+            ULONG candidateOffset = 0;
+            RtlCopyMemory(&candidateOffset, &snapshot[index + 4], sizeof(candidateOffset));
+            if (candidateOffset == 0 || candidateOffset == MAXULONG ||
+                candidateOffset > (16 * 1024 * 1024))
+            {
+                continue;
+            }
+
+            matchedOffset = candidateOffset;
+            matchCount++;
+        }
+
+        ExFreePoolWithTag(snapshot, QKT_POOL_TAG);
+    }
+
+    if (matchCount != 1)
+    {
+        return matchCount == 0 ? STATUS_NOT_FOUND : STATUS_OBJECT_NAME_COLLISION;
+    }
+
+    *HotkeyOffset = matchedOffset;
+    return STATUS_SUCCESS;
+}
+
 static BOOLEAN QktReadHotkeyNode(
     _In_ PVOID Address,
     _In_ ULONG NodeShift,
     _Out_ PQKT_INTERNAL_HOTKEY Node)
 {
-    if (!QktIsKernelPointer(Address) || NodeShift > 224 ||
-        (ULONG_PTR)Address > MAXULONG_PTR - NodeShift)
+    if (!QktIsKernelPointer(Address))
+    {
+        return FALSE;
+    }
+
+    if (NodeShift == QKT_NODE_LAYOUT_WIN11)
+    {
+        QKT_INTERNAL_HOTKEY_WIN11 rawNode;
+        if (!NT_SUCCESS(QktCopyVirtual(Address, &rawNode, sizeof(rawNode))))
+        {
+            return FALSE;
+        }
+
+        RtlZeroMemory(Node, sizeof(*Node));
+        Node->ThreadInfo = rawNode.ThreadInfo;
+        Node->Callback = rawNode.Callback;
+        Node->WindowInfo = rawNode.WindowInfo;
+        Node->Modifiers = rawNode.Modifiers;
+        Node->AdditionalModifiers = rawNode.AdditionalModifiers;
+        Node->VirtualKey = rawNode.VirtualKey;
+        Node->Identifier = rawNode.Identifier;
+        Node->Padding = rawNode.Padding;
+        Node->Next = rawNode.Next;
+        return Node->Next == NULL || QktIsKernelPointer(Node->Next);
+    }
+
+    if (NodeShift > 224 || (ULONG_PTR)Address > MAXULONG_PTR - NodeShift)
     {
         return FALSE;
     }
@@ -421,14 +581,27 @@ static BOOLEAN QktReadRawVirtualKey(
     _In_ ULONG NodeShift,
     _Out_ PULONG VirtualKey)
 {
-    if (!QktIsKernelPointer(NodeAddress) || NodeShift > 224 ||
-        (ULONG_PTR)NodeAddress > MAXULONG_PTR - NodeShift)
+    if (!QktIsKernelPointer(NodeAddress))
     {
         return FALSE;
     }
 
-    PVOID virtualKeyAddress = (PUCHAR)NodeAddress +
-        NodeShift + FIELD_OFFSET(QKT_INTERNAL_HOTKEY, VirtualKey);
+    PVOID virtualKeyAddress = NULL;
+    if (NodeShift == QKT_NODE_LAYOUT_WIN11)
+    {
+        virtualKeyAddress = (PUCHAR)NodeAddress +
+            FIELD_OFFSET(QKT_INTERNAL_HOTKEY_WIN11, VirtualKey);
+    }
+    else
+    {
+        if (NodeShift > 224 || (ULONG_PTR)NodeAddress > MAXULONG_PTR - NodeShift)
+        {
+            return FALSE;
+        }
+
+        virtualKeyAddress = (PUCHAR)NodeAddress +
+            NodeShift + FIELD_OFFSET(QKT_INTERNAL_HOTKEY, VirtualKey);
+    }
     return NT_SUCCESS(QktCopyVirtual(
         virtualKeyAddress,
         VirtualKey,
@@ -480,12 +653,122 @@ static ULONG QktCountPlaceholderHeads(
     return matches;
 }
 
+static NTSTATUS QktLocateSessionStateHotkeyTable(
+    _In_ const QKT_HOTKEY_REQUEST* Request,
+    _Outptr_result_buffer_(QKT_PLACEHOLDER_MAX_VK) PVOID** Table,
+    _Out_ PULONG NodeShift,
+    _Inout_ PULONG DiagnosticFlags)
+{
+    PVOID win32kFullBase = NULL;
+    ULONG win32kFullSize = 0;
+    NTSTATUS status = QktFindSystemModule(
+        "win32kfull.sys",
+        &win32kFullBase,
+        &win32kFullSize);
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
+    *DiagnosticFlags |= QKT_RESPONSE_FLAG_MODULE_FOUND;
+
+    PVOID sessionModuleBase = NULL;
+    ULONG sessionModuleSize = 0;
+    status = QktFindSystemModule(
+        "win32ksgd.sys",
+        &sessionModuleBase,
+        &sessionModuleSize);
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
+
+    PVOID sessionRoutine = RtlFindExportedRoutineByName(
+        sessionModuleBase,
+        "SGDGetUserSessionState");
+    if (sessionRoutine == NULL ||
+        (ULONG_PTR)sessionModuleBase > MAXULONG_PTR - sessionModuleSize ||
+        (ULONG_PTR)sessionRoutine < (ULONG_PTR)sessionModuleBase ||
+        (ULONG_PTR)sessionRoutine >= (ULONG_PTR)sessionModuleBase + sessionModuleSize)
+    {
+        return STATUS_PROCEDURE_NOT_FOUND;
+    }
+    *DiagnosticFlags |= QKT_RESPONSE_FLAG_SESSION_EXPORT_FOUND;
+
+    ULONG hotkeyOffset = 0;
+    status = QktFindSessionHotkeyOffset(
+        win32kFullBase,
+        win32kFullSize,
+        &hotkeyOffset);
+    if (!NT_SUCCESS(status))
+    {
+        return status;
+    }
+    *DiagnosticFlags |= QKT_RESPONSE_FLAG_HK_PATTERN_FOUND;
+
+    PVOID sessionState = NULL;
+    __try
+    {
+        sessionState = ((QKT_GET_USER_SESSION_STATE)sessionRoutine)();
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return GetExceptionCode();
+    }
+
+    if (!QktIsKernelPointer(sessionState) ||
+        (ULONG_PTR)sessionState > MAXULONG_PTR - hotkeyOffset)
+    {
+        return STATUS_INVALID_ADDRESS;
+    }
+
+    SIZE_T tableSize = QKT_PLACEHOLDER_MAX_VK * sizeof(PVOID);
+    PVOID* result = (PVOID*)ExAllocatePoolWithTag(
+        NonPagedPoolNx,
+        tableSize,
+        QKT_POOL_TAG);
+    if (result == NULL)
+    {
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+
+    status = QktCopyVirtual(
+        (PUCHAR)sessionState + hotkeyOffset,
+        result,
+        tableSize);
+    if (!NT_SUCCESS(status))
+    {
+        ExFreePoolWithTag(result, QKT_POOL_TAG);
+        return status;
+    }
+    *DiagnosticFlags |= QKT_RESPONSE_FLAG_SESSION_TABLE_CANDIDATE;
+
+    if (!QktValidateTable(result, Request, QKT_NODE_LAYOUT_WIN11))
+    {
+        ExFreePoolWithTag(result, QKT_POOL_TAG);
+        return STATUS_NOT_FOUND;
+    }
+
+    *Table = result;
+    *NodeShift = QKT_NODE_LAYOUT_WIN11;
+    return STATUS_SUCCESS;
+}
+
 static NTSTATUS QktLocateHotkeyTable(
     _In_ const QKT_HOTKEY_REQUEST* Request,
     _Outptr_result_buffer_(QKT_PLACEHOLDER_MAX_VK) PVOID** Table,
     _Out_ PULONG NodeShift,
     _Inout_ PULONG DiagnosticFlags)
 {
+    NTSTATUS sessionStatus = QktLocateSessionStateHotkeyTable(
+        Request,
+        Table,
+        NodeShift,
+        DiagnosticFlags);
+    if (NT_SUCCESS(sessionStatus))
+    {
+        return STATUS_SUCCESS;
+    }
+
     *NodeShift = 0;
     PVOID imageBase = NULL;
     ULONG imageSize = 0;
@@ -781,9 +1064,11 @@ static VOID QktAppendChain(
     while (current != NULL && visited < 4096)
     {
         QKT_INTERNAL_HOTKEY node;
-        BOOLEAN read = OpenArkCompatible
-            ? QktOpenArkReadHotkeyNode(current, &node)
-            : QktReadHotkeyNode(current, NodeShift, &node);
+        BOOLEAN read = NodeShift == QKT_NODE_LAYOUT_WIN11
+            ? QktReadHotkeyNode(current, NodeShift, &node)
+            : (OpenArkCompatible
+                ? QktOpenArkReadHotkeyNode(current, &node)
+                : QktReadHotkeyNode(current, NodeShift, &node));
         if (!read)
         {
             return;
@@ -876,9 +1161,27 @@ NTSTATUS QktEnumerateHotkeys(
 #else
     PVOID* table = NULL;
     ULONG nodeShift = 0;
-    NTSTATUS status = OpenArkCompatible
-        ? QktLocateOpenArkTable(&table, &header->Flags)
-        : QktLocateHotkeyTable(&request, &table, &nodeShift, &header->Flags);
+    NTSTATUS status;
+    if (OpenArkCompatible)
+    {
+        status = QktLocateOpenArkTable(&table, &header->Flags);
+        if (!NT_SUCCESS(status))
+        {
+            status = QktLocateSessionStateHotkeyTable(
+                &request,
+                &table,
+                &nodeShift,
+                &header->Flags);
+        }
+    }
+    else
+    {
+        status = QktLocateHotkeyTable(
+            &request,
+            &table,
+            &nodeShift,
+            &header->Flags);
+    }
     if (!NT_SUCCESS(status))
     {
         *Information = sizeof(*header);

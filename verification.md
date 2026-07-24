@@ -5,7 +5,7 @@
 
 ## 结论
 
-本次 OpenArk 对照修改通过本地自动验证：恢复门控后的 Debug 测试 58/58 通过；默认 Debug 应用和含两个只读枚举 IOCTL 的 x64 Native 驱动均构建成功，驱动 `/W4 /WX` 为 0 警告、0 错误并重新签名。管理员实机测试已真实执行两个 IOCTL，并得到可审计的失败阶段。
+本次 OpenArk 2026 兼容修改通过本地自动验证：Debug 测试 61/61 通过；默认 Debug 应用和含两个只读枚举 IOCTL 的 x64 Native 驱动均构建成功，驱动 `/W4 /WX` 为 0 警告、0 错误并重新签名。管理员实机测试已通过 OpenArk 2026 会话状态路径返回真实热键，并至少解析出一个非零 PID 与进程名。
 
 ## 验收映射
 
@@ -24,8 +24,8 @@
 | 单进程启用或禁用显示 | `ConfigForm.cs` 显示列、`disabledProcesses` 配置往返与 UI 测试 |
 | 获取常用系统全局快捷键占用 | `GlobalHotkeyScanner.cs`、候选组合测试、全局快捷键分页 |
 | 自有驱动真实枚举与自动降级 | `QuickKeyTips.Driver/Driver.c`、`QuickKeyTipsDriverHotkeyEnumerator.cs`、协议解析测试 |
-| 修复当前会话热键表定位失败 | 成功槽位优先候选、9 个 VK 样本、动态 VK 偏移发现、有限链表锚点及阶段诊断 |
-| 完整复现 OpenArk 定位测试 | 独立兼容 IOCTL、原始占位 ID、实时 `.data`、固定 9 样本、管理员 TRX |
+| 修复当前会话热键表定位失败 | `SGDGetUserSessionState`、`HKInsertHashElement` 指令特征、Build 22631 显式节点布局、有限链表锚点及阶段诊断 |
+| 完整复现 OpenArk 定位测试 | 旧版数据节路径、OpenArk 2026 会话状态路径、独立兼容 IOCTL、管理员通过 TRX |
 | 显示热键进程归属和来源 | `ConfigForm.cs` 六列表格、`UiConstructionTests.cs` |
 | 驱动加载、卸载和状态提示 | `DriverServiceManager.cs`、配置页驱动控制区、服务管理测试 |
 | 驱动可复现构建 | `QuickKeyTips.Driver.sln`、WDK NuGet 还原项目、x64 Native PE 检查 |
@@ -37,4 +37,4 @@
 
 ## 实机结论与未执行项
 
-未接入 CI，也未委托人工验证。Windows 11 23H2 Build 22631.7219 管理员实机测试中，OpenArk 兼容路径和增强路径都注册成功 126 个占位并找到 128 槽候选表；兼容路径的固定 `0x1C` VK 样本失败，增强路径的动态 VK 搜索也失败。因此已完整复现并排除“本项目额外校验导致 OpenArk 路径失效”，但尚未获得该 Build 的真实内部节点布局，当前仍会自动降级为常用组合键占用探测。默认 Debug 应用和驱动输出均已更新，不生成 `artifacts`。
+未接入 CI，也未委托人工验证。通过反汇编本机 OpenArk 2026，确认其新版路径调用 `win32ksgd.sys!SGDGetUserSessionState`，并从 `win32kfull.sys` 指令特征取得本机会话热键表偏移 `0x31C0`。Windows 11 23H2 Build 22631.7219 管理员集成测试已使用 OpenArk 兼容模式返回 217 条真实热键，并解析到多个非零 PID 与进程名。默认 Debug 应用和驱动输出均已更新，不生成 `artifacts`。

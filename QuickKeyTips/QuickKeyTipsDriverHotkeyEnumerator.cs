@@ -49,6 +49,9 @@ public static class QuickKeyTipsDriverHotkeyEnumerator
     private const uint ResponseFlagSectionFound = 0x00000008;
     private const uint ResponseFlagPointerTableFound = 0x00000010;
     private const uint ResponseFlagDynamicVirtualKeyFound = 0x00000020;
+    private const uint ResponseFlagSessionExportFound = 0x00000080;
+    private const uint ResponseFlagHkPatternFound = 0x00000100;
+    private const uint ResponseFlagSessionTableCandidate = 0x00000200;
     private const int ResponseNodeShiftBits = 24;
     private const int MinimumPlaceholderCount = 12;
 
@@ -315,6 +318,22 @@ public static class QuickKeyTipsDriverHotkeyEnumerator
         if ((flags & ResponseFlagModuleFound) == 0)
         {
             return $"驱动未在当前会话找到 win32k 模块（Windows Build {windowsBuild}）";
+        }
+
+        if ((flags & ResponseFlagSessionTableCandidate) != 0)
+        {
+            return $"驱动已通过 win32ksgd 获取当前会话状态，并由 HKInsertHashElement 指令特征定位到热键哈希表，但已注册占位节点未按 Windows 11 布局（VK 偏移 0x24、Next 偏移 0x30）匹配；当前 Windows Build {windowsBuild}";
+        }
+
+        if ((flags & ResponseFlagSessionExportFound) != 0 &&
+            (flags & ResponseFlagHkPatternFound) == 0)
+        {
+            return $"驱动已找到 win32ksgd!SGDGetUserSessionState，但未在 win32kfull 可执行节唯一匹配 HKInsertHashElement 指令特征；当前 Windows Build {windowsBuild}";
+        }
+
+        if ((flags & ResponseFlagHkPatternFound) != 0)
+        {
+            return $"驱动已匹配 HKInsertHashElement 指令特征，但未能读取当前会话热键哈希表；当前 Windows Build {windowsBuild}";
         }
 
         if ((flags & ResponseFlagSectionFound) == 0)

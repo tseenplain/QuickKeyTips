@@ -1,0 +1,16 @@
+{
+  "date": "2026-07-24",
+  "executor": "Codex",
+  "question": "OpenArk 2026 在 Windows 11 Build 22631 上如何绕过旧 128 槽候选表定位失败？",
+  "priority": "高",
+  "whyNeeded": "该问题决定修复应继续猜测候选数组和节点偏移，还是移植 OpenArk 的真实新版定位路径。",
+  "evidence": [
+    "已从当前运行的 OpenArk64.exe 提取并反汇编 2026-05-18 构建的 OpenArkDrv64",
+    "旧函数仍扫描 win32kfull.sys .data、连续 128 指针、9 个样本及 VK 偏移 0x1C",
+    "新版回退调用 win32ksgd.sys 导出的 SGDGetUserSessionState，并从 HKInsertHashElement 指令提取会话状态内偏移",
+    "固定指令特征为 48 8B 94 D8 [disp32] 48 89 57 30，本机 win32kfull.sys 全模块唯一匹配且 disp32 为 0x31C0",
+    "Build 22631 节点字段为 Modifiers 0x20、AdditionalModifiers 0x22、VK 0x24、ID 0x28、Next 0x30",
+    "线程和窗口所有权字段仍位于 0x00 与 0x10，因此旧结构整体平移 8 字节会错误解析所有者"
+  ],
+  "answer": "应先通过 win32ksgd!SGDGetUserSessionState 获取当前会话状态，扫描 win32kfull 可执行节的唯一指令特征得到哈希表偏移，再用显式 Win11 节点布局和已注册占位热键验证；旧 .data 候选扫描仅保留为低版本回退。"
+}

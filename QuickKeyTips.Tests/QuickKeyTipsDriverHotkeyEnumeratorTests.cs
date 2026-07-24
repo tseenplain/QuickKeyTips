@@ -9,6 +9,8 @@ namespace QuickKeyTips.Tests;
 [TestClass]
 public sealed class QuickKeyTipsDriverHotkeyEnumeratorTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     [TestCategory("DriverIntegration")]
     public void TryEnumerate_LoadedDriver_ExecutesRealLocator()
@@ -25,11 +27,23 @@ public sealed class QuickKeyTipsDriverHotkeyEnumeratorTests
             out var entries,
             out string reason,
             out QuickKeyTipsDriverEnumerationMode mode);
-        Console.WriteLine(
+        TestContext.WriteLine(
             $"success={success}; mode={mode}; count={entries.Count}; reason={reason}");
+        foreach (QuickKeyTipsDriverHotkeyEntry entry in entries)
+        {
+            TestContext.WriteLine(
+                $"{QuickKeyTipsDriverHotkeyEnumerator.FormatShortcut(entry.Modifiers, entry.VirtualKey)} | {entry.ProcessName} | PID={entry.ProcessId} | TID={entry.ThreadId} | HWND=0x{entry.WindowHandle:X}");
+        }
 
         Assert.IsTrue(success, reason);
-        Assert.AreNotEqual(QuickKeyTipsDriverEnumerationMode.None, mode);
+        Assert.AreEqual(QuickKeyTipsDriverEnumerationMode.OpenArkCompatible, mode);
+        Assert.IsTrue(entries.Count > 0, "驱动已定位热键表，但没有返回任何真实占用项。");
+        Assert.IsTrue(entries.All(entry => entry.VirtualKey <= byte.MaxValue));
+        Assert.IsTrue(
+            entries.Any(entry =>
+                entry.ProcessId != 0 &&
+                !string.IsNullOrWhiteSpace(entry.ProcessName)),
+            "驱动返回了热键，但没有解析到任何占用进程。");
     }
 
     [TestMethod]
@@ -91,6 +105,9 @@ public sealed class QuickKeyTipsDriverHotkeyEnumeratorTests
     [DataRow(0x00000004u, "数据节")]
     [DataRow(0x0000000Cu, "内部布局可能已变化")]
     [DataRow(0x0000001Cu, "候选指针表")]
+    [DataRow(0x00000084u, "HKInsertHashElement")]
+    [DataRow(0x00000184u, "当前会话热键哈希表")]
+    [DataRow(0x00000384u, "VK 偏移 0x24")]
     [DataRow(0x0800003Cu, "偏移 0x24")]
     [DataRow(0xE000003Cu, "偏移 0xFC")]
     public void DescribeLocationFailure_ReportsFailedLocatorStage(uint flags, string expectedText)
