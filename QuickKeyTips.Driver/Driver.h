@@ -11,6 +11,7 @@ DRIVER_INITIALIZE DriverEntry;
 
 _IRQL_requires_max_(PASSIVE_LEVEL)
 NTSTATUS QktEnumerateHotkeys(
-    _Out_writes_bytes_(OutputLength) PVOID OutputBuffer,
+    _Inout_updates_bytes_(OutputLength) PVOID SystemBuffer,
+    _In_ ULONG InputLength,
     _In_ ULONG OutputLength,
     _Out_ PULONG_PTR Information);

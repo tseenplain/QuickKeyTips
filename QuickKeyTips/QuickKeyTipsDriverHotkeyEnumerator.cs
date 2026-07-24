@@ -15,7 +15,8 @@ namespace QuickKeyTips;
 public static class QuickKeyTipsDriverHotkeyEnumerator
 {
     public const uint ProtocolMagic = 0x48544B51;
-    public const ushort ProtocolVersion = 1;
+    public const ushort ProtocolVersion = 2;
+    public const int RequestSize = 32;
     public const int ResponseHeaderSize = 24;
     public const int ItemSize = 92;
     public const int MaximumItemCount = 1024;
@@ -34,6 +35,9 @@ public static class QuickKeyTipsDriverHotkeyEnumerator
     private const uint ModNoRepeat = 0x4000;
     private const uint IoctlEnumerateHotkeys = (0x8337u << 16) | (1u << 14) | (0x800u << 2);
     private const uint ResponseFlagTableFound = 0x00000001;
+    private const uint ResponseFlagModuleFound = 0x00000004;
+    private const uint ResponseFlagSectionFound = 0x00000008;
+    private const int MinimumPlaceholderCount = 12;
 
     public static bool TryEnumerate(
         out IReadOnlyList<QuickKeyTipsDriverHotkeyEntry> entries,
@@ -66,12 +70,20 @@ public static class QuickKeyTipsDriverHotkeyEnumerator
         try
         {
             RegisterPlaceholders(registeredPlaceholders);
+            if (registeredPlaceholders.Count < MinimumPlaceholderCount)
+            {
+                unavailableReason =
+                    $"仅注册成功 {registeredPlaceholders.Count} 个占位热键，少于定位所需的 {MinimumPlaceholderCount} 个";
+                return false;
+            }
+
+            byte[] request = CreateRequest(registeredPlaceholders);
             var output = new byte[ResponseHeaderSize + (MaximumItemCount * ItemSize)];
             if (!DeviceIoControl(
                 driver,
                 IoctlEnumerateHotkeys,
-                IntPtr.Zero,
-                0,
+                request,
+                request.Length,
                 output,
                 output.Length,
                 out int returnedSize,
@@ -96,7 +108,10 @@ public static class QuickKeyTipsDriverHotkeyEnumerator
             QuickKeyTipsDriverHotkeyResponse response = ParseResponse(output.AsSpan(0, returnedSize));
             if ((response.Flags & ResponseFlagTableFound) == 0)
             {
-                unavailableReason = "QuickKeyTipsDrv 未确认热键表位置";
+                unavailableReason = DescribeLocationFailure(
+                    response.Flags,
+                    registeredPlaceholders.Count,
+                    response.WindowsBuildNumber);
                 return false;
             }
 
@@ -179,6 +194,46 @@ public static class QuickKeyTipsDriverHotkeyEnumerator
         return new QuickKeyTipsDriverHotkeyResponse(windowsBuild, flags, entries);
     }
 
+    public static byte[] CreateRequest(IReadOnlyCollection<int> registeredVirtualKeys)
+    {
+        var request = new byte[RequestSize];
+        BitConverter.GetBytes(ProtocolMagic).CopyTo(request, 0);
+        BitConverter.GetBytes(ProtocolVersion).CopyTo(request, 4);
+        BitConverter.GetBytes((ushort)RequestSize).CopyTo(request, 6);
+        BitConverter.GetBytes((uint)PlaceholderIdentifierBase).CopyTo(request, 8);
+        BitConverter.GetBytes((ushort)ModAlt).CopyTo(request, 12);
+        BitConverter.GetBytes((ushort)ModNoRepeat).CopyTo(request, 14);
+        foreach (int virtualKey in registeredVirtualKeys)
+        {
+            if (virtualKey < 1 || virtualKey > MaximumVirtualKey)
+            {
+                throw new ArgumentOutOfRangeException(
+                   nameof(registeredVirtualKeys),
+                    $"占位虚拟键必须位于 1 到 {MaximumVirtualKey}。");
+            }
+
+            int slot = virtualKey & 0x7F;
+            request[16 + (slot >> 3)] |= (byte)(1 << (slot & 7));
+        }
+
+        return request;
+    }
+
+    public static string DescribeLocationFailure(uint flags, int placeholderCount, uint windowsBuild)
+    {
+        if ((flags & ResponseFlagModuleFound) == 0)
+        {
+            return $"驱动未在当前会话找到 win32k 模块（Windows Build {windowsBuild}）";
+        }
+
+        if ((flags & ResponseFlagSectionFound) == 0)
+        {
+            return $"驱动已找到 win32k 模块，但未找到可扫描的数据节（Windows Build {windowsBuild}）";
+        }
+
+        return $"驱动已找到 win32k 数据节，但 {placeholderCount} 个已注册占位热键未匹配内部表；当前 Windows Build {windowsBuild} 的内部布局可能已变化";
+    }
+
     public static string FormatShortcut(uint modifiers, uint virtualKey)
     {
         Keys keyData = (Keys)(virtualKey & (uint)Keys.KeyCode);
@@ -233,7 +288,7 @@ public static class QuickKeyTipsDriverHotkeyEnumerator
     private static extern bool DeviceIoControl(
         SafeFileHandle device,
         uint controlCode,
-        IntPtr inputBuffer,
+        byte[] inputBuffer,
         int inputBufferSize,
         byte[] outputBuffer,
         int outputBufferSize,

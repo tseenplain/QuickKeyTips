@@ -15,7 +15,7 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 最终结果：
 
 ```text
-失败: 0，通过: 44，已跳过: 0，总计: 44
+失败: 0，通过: 49，已跳过: 0，总计: 49
 ```
 
 覆盖范围：
@@ -44,6 +44,8 @@ dotnet test QuickKeyTips.sln --no-restore --configuration Debug
 22. 自有驱动修饰键和虚拟键可格式化为与现有配置一致的快捷键文本。
 23. 服务状态查询不改变系统状态；签名错误 577 和策略阻止 1275 返回可执行说明。
 24. 设置页显示真实枚举所需的六个结果列，并可管理自有驱动加载状态。
+25. 协议 v2 请求编码 Magic、版本、结构尺寸、占位 ID 基址及 128 位成功槽位位图，VK 128 正确映射到槽 0。
+26. 定位失败可区分未找到 win32k 模块、未找到数据节和占位锚点不匹配，并包含实际 Windows Build。
 
 ## 自有驱动构建
 
@@ -56,7 +58,7 @@ MSBuild.exe QuickKeyTips.Driver.sln /t:Rebuild /p:Configuration=Debug /p:Platfor
 
 结果：C 源码在 `/W4 /WX` 下通过，x64 Native Driver 链接成功；生成 `QuickKeyTips/bin/Debug/net8.0-windows/win-x64/QuickKeyTipsDrv.sys`。
 
-PE 验证：Machine `8664 (x64)`、Subsystem `Native`、入口 `DriverEntry`，仅导入 `ntoskrnl.exe`。SHA-256 嵌入签名成功；因测试根证书未加入机器信任，信任链验证未通过，未执行实际驱动加载。
+PE 验证：Machine `8664 (x64)`、Subsystem `Native`、入口 `DriverEntry`，仅导入 `ntoskrnl.exe`。协议 v2 驱动 SHA-256 嵌入签名成功；`signtool /pa` 因测试根证书不受通用信任提供程序信任而返回失败。旧协议 v1 驱动曾在当前 Windows 11 23H2 会话真实加载并返回定位失败；重建后的 v2 驱动未自动重新加载。
 
 ## Debug 构建
 
@@ -84,3 +86,6 @@ dotnet build QuickKeyTips.sln --no-restore --configuration Release
 - 第一次测试编译：`Assert.ThrowsExactly` 与 MSTest 3.6.4 不兼容；替换为 `Assert.ThrowsException` 后解决。
 - 本次首次 Debug 测试：运行中的 `QuickKeyTips.exe` 锁定 Debug apphost；使用 `-p:SelfContained=false -p:UseAppHost=false` 绕开 EXE 输出后通过，未中断用户进程。
 - 本次按用户新约定主动退出旧实例后直接构建默认 Debug 输出，不再生成 `artifacts/debug-bin`。
+- 协议 v2 首次测试未执行：运行中的 `QuickKeyTips.exe` 锁定 Debug apphost；退出旧实例后解决。
+- 协议版本异常测试原先把版本 `2` 写死；协议升级为 v2 后改用“当前版本 + 1”。
+- 首次重建 v2 驱动时旧服务仍在运行并锁定 `.sys`；普通令牌停止服务被拒绝，经 UAC 正常停止后重建成功。

@@ -8,7 +8,7 @@
     "configurationUi": "QuickKeyTips/ConfigForm.cs",
     "project": "QuickKeyTips/QuickKeyTips.csproj"
   },
-  "currentTask": "实现不依赖 OpenArk 的 QuickKeyTips 自有内核热键枚举驱动",
+  "currentTask": "修复 QuickKeyTips 自有驱动在 Windows 11 23H2 无法定位热键表",
   "hotkeyLocation": {
     "scanner": "QuickKeyTips/GlobalHotkeyScanner.cs",
     "registration": "QuickKeyTips/GlobalHotkey.cs",
@@ -26,7 +26,9 @@
     "现有 RegisterHotKey 探测只能覆盖候选集合，不能返回占用进程",
     "OpenArk 通过内核驱动扫描 win32k 内部热键表，依赖未公开结构和系统版本",
     "自有驱动需要测试签名、管理员权限和版本兼容检查",
-    "必须保留无驱动降级路径，未知表布局不得返回猜测结果"
+    "必须保留无驱动降级路径，未知表布局不得返回猜测结果",
+    "旧协议忽略部分占位热键注册失败，却要求 128 个槽位全部为内核指针",
+    "旧定位只检查链表头，无法识别同一 VK 链表后方的占位节点"
   ],
   "sufficiency": {
     "interfaceContractKnown": true,

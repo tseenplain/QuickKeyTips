@@ -1,0 +1,13 @@
+{
+  "date": "2026-07-24",
+  "executor": "Codex",
+  "question": "为何已加载的 QuickKeyTipsDrv 在 Windows 11 23H2 返回热键表未定位？",
+  "priority": "high",
+  "evidence": [
+    "QuickKeyTipsDrv 服务状态为 Running，DeviceIoControl 返回 ERROR_NOT_FOUND 1168",
+    "系统版本为 Windows 11 23H2 Build 22631.7219",
+    "用户态允许部分占位热键注册失败，旧驱动仍要求 128 个槽全部是内核指针",
+    "旧驱动只验证每个槽的链表头，没有按占位 ID 遍历链表"
+  ],
+  "conclusion": "签名和加载链路正常，主要失败点是占位锚点契约与链表匹配算法不一致；协议 v2 传递成功槽位位图并沿有限链表匹配占位 ID。"
+}

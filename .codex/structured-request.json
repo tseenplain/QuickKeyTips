@@ -1,9 +1,10 @@
 {
   "date": "2026-07-24",
   "executor": "Codex",
-  "objective": "为自用场景实现 QuickKeyTips 自有内核热键枚举驱动，运行时不依赖 OpenArkDrv。",
+  "objective": "为自用场景实现 QuickKeyTips 自有内核热键枚举驱动，运行时不依赖 OpenArkDrv，并修复 Windows 11 23H2 热键表定位失败。",
   "deliverables": [
     "独立 x64 WDM 只读热键枚举驱动与版本化协议",
+    "协议 v2 成功占位位图、链表锚点匹配和分阶段定位诊断",
     "应用内驱动服务加载、卸载和状态显示",
     "无驱动时的 Win32 占用探测降级",
     "包含进程、PID/TID、窗口句柄与获取方式的设置页结果",

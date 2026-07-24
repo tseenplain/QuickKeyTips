@@ -1,6 +1,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace QuickKeyTips.Tests;
@@ -8,6 +9,39 @@ namespace QuickKeyTips.Tests;
 [TestClass]
 public sealed class QuickKeyTipsDriverHotkeyEnumeratorTests
 {
+    [TestMethod]
+    public void CreateRequest_EncodesProtocolAndRegisteredSlotBitmap()
+    {
+        byte[] request = QuickKeyTipsDriverHotkeyEnumerator.CreateRequest(new[] { 1, 5, 128 });
+
+        Assert.AreEqual(QuickKeyTipsDriverHotkeyEnumerator.RequestSize, request.Length);
+        Assert.AreEqual(QuickKeyTipsDriverHotkeyEnumerator.ProtocolMagic, BitConverter.ToUInt32(request, 0));
+        Assert.AreEqual(QuickKeyTipsDriverHotkeyEnumerator.ProtocolVersion, BitConverter.ToUInt16(request, 4));
+        Assert.AreEqual((ushort)QuickKeyTipsDriverHotkeyEnumerator.RequestSize, BitConverter.ToUInt16(request, 6));
+        Assert.AreEqual((uint)QuickKeyTipsDriverHotkeyEnumerator.PlaceholderIdentifierBase, BitConverter.ToUInt32(request, 8));
+        Assert.AreEqual((byte)0x23, request[16]);
+        Assert.IsTrue(request.AsSpan(17).ToArray().All(value => value == 0));
+    }
+
+    [TestMethod]
+    public void CreateRequest_OutOfRangeVirtualKey_ThrowsArgumentOutOfRangeException()
+    {
+        Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+            QuickKeyTipsDriverHotkeyEnumerator.CreateRequest(new[] { 129 }));
+    }
+
+    [DataTestMethod]
+    [DataRow(0u, "win32k 模块")]
+    [DataRow(0x00000004u, "数据节")]
+    [DataRow(0x0000000Cu, "内部布局可能已变化")]
+    public void DescribeLocationFailure_ReportsFailedLocatorStage(uint flags, string expectedText)
+    {
+        string reason = QuickKeyTipsDriverHotkeyEnumerator.DescribeLocationFailure(flags, 37, 22631);
+
+        StringAssert.Contains(reason, expectedText);
+        StringAssert.Contains(reason, "22631");
+    }
+
     [TestMethod]
     public void ParseResponse_ValidVersionedItem_ReturnsAllFields()
     {
@@ -65,7 +99,8 @@ public sealed class QuickKeyTipsDriverHotkeyEnumeratorTests
     public void ParseResponse_IncompatibleVersion_ThrowsInvalidDataException()
     {
         byte[] response = CreateResponse(0, flags: 1, windowsBuild: 26100);
-        BitConverter.GetBytes((ushort)2).CopyTo(response, 4);
+        BitConverter.GetBytes((ushort)(QuickKeyTipsDriverHotkeyEnumerator.ProtocolVersion + 1))
+            .CopyTo(response, 4);
 
         Assert.ThrowsException<InvalidDataException>(() =>
             QuickKeyTipsDriverHotkeyEnumerator.ParseResponse(response));

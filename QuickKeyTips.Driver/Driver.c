@@ -68,6 +68,7 @@ typedef struct _QKT_INTERNAL_WINDOW_INFO
 
 C_ASSERT(sizeof(QKT_HOTKEY_RESPONSE_HEADER) == 24);
 C_ASSERT(sizeof(QKT_HOTKEY_ITEM) == 92);
+C_ASSERT(sizeof(QKT_HOTKEY_REQUEST) == 32);
 C_ASSERT(FIELD_OFFSET(QKT_INTERNAL_HOTKEY, Next) == 40);
 C_ASSERT(sizeof(QKT_INTERNAL_HOTKEY) == 48);
 
@@ -303,15 +304,72 @@ static BOOLEAN QktReadHotkeyNode(
     return Node->Next == NULL || QktIsKernelPointer(Node->Next);
 }
 
-static BOOLEAN QktValidateTable(_In_reads_(QKT_PLACEHOLDER_MAX_VK) PVOID* Table)
+static BOOLEAN QktIsRegisteredSlot(
+    _In_ const QKT_HOTKEY_REQUEST* Request,
+    _In_ ULONG Slot)
 {
-    static const ULONG samples[] = { 5, 10, 15, 20, 25, 30, 35, 40, 45, 64, 96, 127 };
-    for (ULONG index = 0; index < RTL_NUMBER_OF(samples); index++)
+    return (Request->RegisteredSlots[Slot >> 3] & (UCHAR)(1u << (Slot & 7))) != 0;
+}
+
+static ULONG QktCountRegisteredSlots(_In_ const QKT_HOTKEY_REQUEST* Request)
+{
+    ULONG count = 0;
+    for (ULONG slot = 0; slot < QKT_PLACEHOLDER_MAX_VK; slot++)
     {
-        ULONG virtualKey = samples[index];
+        if (QktIsRegisteredSlot(Request, slot))
+        {
+            count++;
+        }
+    }
+
+    return count;
+}
+
+static ULONG QktVirtualKeyFromSlot(_In_ ULONG Slot)
+{
+    return Slot == 0 ? QKT_PLACEHOLDER_MAX_VK : Slot;
+}
+
+static BOOLEAN QktChainContainsPlaceholder(
+    _In_opt_ PVOID FirstNode,
+    _In_ ULONG Slot,
+    _In_ const QKT_HOTKEY_REQUEST* Request)
+{
+    ULONG virtualKey = QktVirtualKeyFromSlot(Slot);
+    ULONG expectedIdentifier = Request->PlaceholderIdentifierBase + virtualKey;
+    PVOID current = FirstNode;
+    for (ULONG visited = 0; current != NULL && visited < 256; visited++)
+    {
         QKT_INTERNAL_HOTKEY node;
-        if (!QktReadHotkeyNode(Table[virtualKey], &node) ||
-            (node.VirtualKey & 0x7F) != virtualKey)
+        if (!QktReadHotkeyNode(current, &node))
+        {
+            return FALSE;
+        }
+
+        if (node.VirtualKey == virtualKey && node.Identifier == expectedIdentifier)
+        {
+            return TRUE;
+        }
+
+        current = node.Next;
+    }
+
+    return FALSE;
+}
+
+static BOOLEAN QktValidateTable(
+    _In_reads_(QKT_PLACEHOLDER_MAX_VK) PVOID* Table,
+    _In_ const QKT_HOTKEY_REQUEST* Request)
+{
+    for (ULONG slot = 0; slot < QKT_PLACEHOLDER_MAX_VK; slot++)
+    {
+        if (!QktIsRegisteredSlot(Request, slot))
+        {
+            continue;
+        }
+
+        if (!QktIsKernelPointer(Table[slot]) ||
+            !QktChainContainsPlaceholder(Table[slot], slot, Request))
         {
             return FALSE;
         }
@@ -320,7 +378,10 @@ static BOOLEAN QktValidateTable(_In_reads_(QKT_PLACEHOLDER_MAX_VK) PVOID* Table)
     return TRUE;
 }
 
-static NTSTATUS QktLocateHotkeyTable(_Outptr_result_buffer_(QKT_PLACEHOLDER_MAX_VK) PVOID** Table)
+static NTSTATUS QktLocateHotkeyTable(
+    _In_ const QKT_HOTKEY_REQUEST* Request,
+    _Outptr_result_buffer_(QKT_PLACEHOLDER_MAX_VK) PVOID** Table,
+    _Inout_ PULONG DiagnosticFlags)
 {
     PVOID imageBase = NULL;
     ULONG imageSize = 0;
@@ -329,6 +390,7 @@ static NTSTATUS QktLocateHotkeyTable(_Outptr_result_buffer_(QKT_PLACEHOLDER_MAX_
     {
         return status;
     }
+    *DiagnosticFlags |= QKT_RESPONSE_FLAG_MODULE_FOUND;
 
     PVOID dataBase = NULL;
     ULONG dataSize = 0;
@@ -337,6 +399,7 @@ static NTSTATUS QktLocateHotkeyTable(_Outptr_result_buffer_(QKT_PLACEHOLDER_MAX_
     {
         return status;
     }
+    *DiagnosticFlags |= QKT_RESPONSE_FLAG_SECTION_FOUND;
 
     PUCHAR snapshot = (PUCHAR)ExAllocatePoolWithTag(NonPagedPoolNx, dataSize, QKT_POOL_TAG);
     if (snapshot == NULL)
@@ -355,17 +418,18 @@ static NTSTATUS QktLocateHotkeyTable(_Outptr_result_buffer_(QKT_PLACEHOLDER_MAX_
     PVOID* pointers = (PVOID*)snapshot;
     for (ULONG start = 0; start + QKT_PLACEHOLDER_MAX_VK <= pointerCount; start++)
     {
-        BOOLEAN allKernelPointers = TRUE;
-        for (ULONG offset = 0; offset < QKT_PLACEHOLDER_MAX_VK; offset++)
+        BOOLEAN registeredPointersValid = TRUE;
+        for (ULONG slot = 0; slot < QKT_PLACEHOLDER_MAX_VK; slot++)
         {
-            if (!QktIsKernelPointer(pointers[start + offset]))
+            if (QktIsRegisteredSlot(Request, slot) &&
+                !QktIsKernelPointer(pointers[start + slot]))
             {
-                allKernelPointers = FALSE;
+                registeredPointersValid = FALSE;
                 break;
             }
         }
 
-        if (!allKernelPointers || !QktValidateTable(&pointers[start]))
+        if (!registeredPointersValid || !QktValidateTable(&pointers[start], Request))
         {
             continue;
         }
@@ -475,18 +539,35 @@ static VOID QktAppendChain(
 
 _IRQL_requires_max_(PASSIVE_LEVEL)
 NTSTATUS QktEnumerateHotkeys(
-    PVOID OutputBuffer,
+    PVOID SystemBuffer,
+    ULONG InputLength,
     ULONG OutputLength,
     PULONG_PTR Information)
 {
-    if (OutputBuffer == NULL || OutputLength < sizeof(QKT_HOTKEY_RESPONSE_HEADER))
+    if (SystemBuffer == NULL ||
+        InputLength < sizeof(QKT_HOTKEY_REQUEST) ||
+        OutputLength < sizeof(QKT_HOTKEY_RESPONSE_HEADER))
     {
         *Information = sizeof(QKT_HOTKEY_RESPONSE_HEADER);
         return STATUS_BUFFER_TOO_SMALL;
     }
 
-    RtlZeroMemory(OutputBuffer, OutputLength);
-    PQKT_HOTKEY_RESPONSE_HEADER header = (PQKT_HOTKEY_RESPONSE_HEADER)OutputBuffer;
+    QKT_HOTKEY_REQUEST request;
+    RtlCopyMemory(&request, SystemBuffer, sizeof(request));
+    if (request.Magic != QKT_PROTOCOL_MAGIC ||
+        request.Version != QKT_PROTOCOL_VERSION ||
+        request.RequestSize != sizeof(request) ||
+        request.PlaceholderIdentifierBase != QKT_PLACEHOLDER_ID_BASE ||
+        request.PlaceholderModifiers != QKT_MOD_ALT ||
+        request.PlaceholderAdditionalModifiers != QKT_MOD_NOREPEAT ||
+        QktCountRegisteredSlots(&request) < QKT_MIN_PLACEHOLDERS)
+    {
+        *Information = 0;
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    RtlZeroMemory(SystemBuffer, OutputLength);
+    PQKT_HOTKEY_RESPONSE_HEADER header = (PQKT_HOTKEY_RESPONSE_HEADER)SystemBuffer;
     header->Magic = QKT_PROTOCOL_MAGIC;
     header->Version = QKT_PROTOCOL_VERSION;
     header->HeaderSize = sizeof(*header);
@@ -505,16 +586,21 @@ NTSTATUS QktEnumerateHotkeys(
     return STATUS_NOT_SUPPORTED;
 #else
     PVOID* table = NULL;
-    NTSTATUS status = QktLocateHotkeyTable(&table);
+    NTSTATUS status = QktLocateHotkeyTable(&request, &table, &header->Flags);
     if (!NT_SUCCESS(status))
     {
         *Information = sizeof(*header);
+        if (status == STATUS_NOT_FOUND)
+        {
+            return STATUS_SUCCESS;
+        }
+
         return status;
     }
 
     header->Flags |= QKT_RESPONSE_FLAG_TABLE_FOUND;
     ULONG capacity = (OutputLength - sizeof(*header)) / sizeof(QKT_HOTKEY_ITEM);
-    PQKT_HOTKEY_ITEM items = (PQKT_HOTKEY_ITEM)((PUCHAR)OutputBuffer + sizeof(*header));
+    PQKT_HOTKEY_ITEM items = (PQKT_HOTKEY_ITEM)((PUCHAR)SystemBuffer + sizeof(*header));
     for (ULONG virtualKey = 0; virtualKey < QKT_PLACEHOLDER_MAX_VK; virtualKey++)
     {
         QktAppendChain(table[virtualKey], header, items, capacity);
@@ -562,6 +648,7 @@ static NTSTATUS QktDeviceControl(
     {
         status = QktEnumerateHotkeys(
             Irp->AssociatedIrp.SystemBuffer,
+            stack->Parameters.DeviceIoControl.InputBufferLength,
             stack->Parameters.DeviceIoControl.OutputBufferLength,
             &information);
     }

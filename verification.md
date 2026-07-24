@@ -5,7 +5,7 @@
 
 ## 结论
 
-本次修改通过本地自动验证：Debug 测试 44/44 通过，默认 Debug 应用构建及 x64 Native 驱动构建均成功，`git diff --check` 未发现空白错误。
+本次修改通过本地自动验证：Debug 测试 49/49 通过，默认 Debug 应用构建及协议 v2 x64 Native 驱动构建均成功，`git diff --check` 未发现空白错误。
 
 ## 验收映射
 
@@ -24,6 +24,7 @@
 | 单进程启用或禁用显示 | `ConfigForm.cs` 显示列、`disabledProcesses` 配置往返与 UI 测试 |
 | 获取常用系统全局快捷键占用 | `GlobalHotkeyScanner.cs`、候选组合测试、全局快捷键分页 |
 | 自有驱动真实枚举与自动降级 | `QuickKeyTips.Driver/Driver.c`、`QuickKeyTipsDriverHotkeyEnumerator.cs`、协议解析测试 |
+| 修复当前会话热键表定位失败 | 协议 v2 成功槽位位图、有限链表锚点匹配、模块/数据节/表阶段标志及对应测试 |
 | 显示热键进程归属和来源 | `ConfigForm.cs` 六列表格、`UiConstructionTests.cs` |
 | 驱动加载、卸载和状态提示 | `DriverServiceManager.cs`、配置页驱动控制区、服务管理测试 |
 | 驱动可复现构建 | `QuickKeyTips.Driver.sln`、WDK NuGet 还原项目、x64 Native PE 检查 |
@@ -35,4 +36,4 @@
 
 ## 未执行项
 
-未接入 CI，也未委托人工验证。当前机器没有启用机器级测试证书信任和 Windows 测试签名模式，因此未执行自有驱动真实加载及内核热键表集成测试；驱动编译/链接、PE 属性、嵌入签名、协议解析、异常边界、降级依赖和 STA UI 构造均已本地自动验证。旧实例已退出，不生成 `artifacts`，默认 Debug 应用和驱动输出均已更新。
+未接入 CI，也未委托人工验证。旧协议 v1 驱动已在当前 Windows 11 23H2 Build 22631.7219 会话真实加载，并复现热键表定位失败；为避免未经确认地重新执行内核代码，重建后的协议 v2 驱动未自动加载。驱动编译/链接、PE 属性、嵌入签名、协议请求与响应、成功槽位位图、阶段诊断、异常边界、降级依赖和 STA UI 构造均已本地自动验证。旧应用实例已退出，不生成 `artifacts`，默认 Debug 应用和驱动输出均已更新。
