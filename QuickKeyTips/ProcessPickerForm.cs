@@ -20,6 +20,8 @@ public sealed class ProcessPickerForm : Form
     private Label statusLabel = null!;
     private IReadOnlyList<LocalProcessInfo> allProcesses = Array.Empty<LocalProcessInfo>();
     private bool isLoading;
+    private int processSortColumn = -1;
+    private SortOrder processSortDirection = SortOrder.None;
 
     public ProcessPickerForm()
     {
@@ -73,7 +75,7 @@ public sealed class ProcessPickerForm : Form
         {
             AutoSize = true,
             ForeColor = Color.FromArgb(71, 85, 105),
-            Text = "可按进程名或窗口标题搜索，并一次选择多个应用。",
+            Text = "可按进程名或窗口标题搜索，并一次选择多个应用；点击列标题排序。",
             Location = new Point(2, 34)
         });
         return panel;
@@ -123,10 +125,12 @@ public sealed class ProcessPickerForm : Form
             FullRowSelect = true,
             GridLines = true,
             HideSelection = false,
-            MultiSelect = true
+            MultiSelect = true,
+            HeaderStyle = ColumnHeaderStyle.Clickable
         };
         processList.Columns.Add("进程名", 220);
         processList.Columns.Add("窗口标题", 470);
+        processList.ColumnClick += ProcessList_ColumnClick;
         processList.DoubleClick += (_, _) => ToggleFocusedItem();
         return processList;
     }
@@ -250,7 +254,38 @@ public sealed class ProcessPickerForm : Form
             processList.EndUpdate();
         }
 
+        ApplyProcessListSort();
         statusLabel.Text = $"显示 {matches.Count} / {allProcesses.Count} 个进程";
+    }
+
+    private void ProcessList_ColumnClick(object? sender, ColumnClickEventArgs e)
+    {
+        if (e.Column == processSortColumn)
+        {
+            processSortDirection = processSortDirection == SortOrder.Ascending
+                ? SortOrder.Descending
+                : SortOrder.Ascending;
+        }
+        else
+        {
+            processSortColumn = e.Column;
+            processSortDirection = SortOrder.Ascending;
+        }
+
+        ApplyProcessListSort();
+    }
+
+    private void ApplyProcessListSort()
+    {
+        if (processSortColumn < 0 || processSortDirection == SortOrder.None)
+        {
+            return;
+        }
+
+        processList.ListViewItemSorter = new ProcessListItemComparer(
+            processSortColumn,
+            processSortDirection);
+        processList.Sort();
     }
 
     private void CaptureCheckedProcesses()

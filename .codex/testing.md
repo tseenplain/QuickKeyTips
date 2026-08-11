@@ -130,3 +130,11 @@ dotnet build QuickKeyTips.sln --no-restore --configuration Release
 - UI 构造测试通过反射触发真实 `ListView.OnColumnClick`：第一次点击 PID 列设置升序，第二次点击同列切换为降序。
 - 用户退出 PID 39112 后，先执行 `dotnet restore QuickKeyTips.sln` 恢复已清理的 NuGet 资产清单，再原位构建默认 Debug 解决方案：0 警告、0 错误。
 - 默认 Debug 输出上的完整测试最终为 69/69 通过，0 跳过、0 失败；主程序成品保留在既有 `QuickKeyTips/bin/Debug/net8.0-windows/win-x64`。
+
+## 运行中添加应用列表排序验证
+
+- 新增 `ProcessListItemComparer`，覆盖进程名和窗口标题的忽略大小写文本排序、并列次级键、缺失列和构造参数边界。
+- UI 构造测试通过反射触发真实 `ListView.OnColumnClick`：进程名首次升序、同列再次降序，切换到窗口标题恢复升序。
+- 搜索/刷新重建列表后重新应用排序器，勾选状态仍由进程名集合保存。
+- 默认 Debug 构建在用户退出 PID 247556 后完成：0 警告、0 错误，默认 apphost 已更新。
+- 隔离输出先行测试和随后默认 Debug 输出测试均为 73/73 通过，0 跳过、0 失败；隔离临时目录已清理。

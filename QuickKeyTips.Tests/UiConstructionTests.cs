@@ -80,6 +80,25 @@ public sealed class UiConstructionTests
                 Assert.AreEqual("选择本地运行进程", processPickerForm.Text);
                 Assert.IsTrue(processPickerForm.Controls.Count > 0);
                 Assert.IsNotNull(processPickerForm.Icon);
+                ListView processList = FindControl<ListView>(processPickerForm);
+                CollectionAssert.AreEqual(
+                    new[] { "进程名", "窗口标题" },
+                    processList.Columns.Cast<ColumnHeader>().Select(column => column.Text).ToArray());
+                Assert.AreEqual(ColumnHeaderStyle.Clickable, processList.HeaderStyle);
+                RaiseColumnClick(processList, 0);
+                var processAscendingSorter = processList.ListViewItemSorter as ProcessListItemComparer;
+                Assert.IsNotNull(processAscendingSorter);
+                Assert.AreEqual(0, processAscendingSorter.ColumnIndex);
+                Assert.AreEqual(SortOrder.Ascending, processAscendingSorter.Direction);
+                RaiseColumnClick(processList, 0);
+                var processDescendingSorter = processList.ListViewItemSorter as ProcessListItemComparer;
+                Assert.IsNotNull(processDescendingSorter);
+                Assert.AreEqual(SortOrder.Descending, processDescendingSorter.Direction);
+                RaiseColumnClick(processList, 1);
+                var processColumnSorter = processList.ListViewItemSorter as ProcessListItemComparer;
+                Assert.IsNotNull(processColumnSorter);
+                Assert.AreEqual(1, processColumnSorter.ColumnIndex);
+                Assert.AreEqual(SortOrder.Ascending, processColumnSorter.Direction);
                 Assert.IsTrue(overlayForm.DoesShowWithoutActivation);
                 Assert.IsNotNull(overlayForm.Icon);
                 Assert.AreNotEqual(0, overlayForm.ExtendedStyle & 0x08000000);
