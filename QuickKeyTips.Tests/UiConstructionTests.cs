@@ -62,6 +62,20 @@ public sealed class UiConstructionTests
                 DataGridView grid = FindControl<DataGridView>(configForm);
                 Assert.AreEqual("Enabled", grid.Columns[2].Name);
                 Assert.AreEqual(false, grid.Rows[0].Cells[2].Value);
+                ComboBox inputModeBox = FindControl<ComboBox>(configForm);
+                grid.CurrentCell = grid.Rows[0].Cells[1];
+                MethodInfo configureEditingBox = typeof(ConfigForm).GetMethod(
+                    "ConfigureTipsEditingBox",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!;
+                using var captureEditingBox = new TextBox();
+                inputModeBox.SelectedIndex = 1;
+                configureEditingBox.Invoke(configForm, new object[] { captureEditingBox });
+                Assert.IsFalse(captureEditingBox.ShortcutsEnabled);
+                Assert.IsFalse(captureEditingBox.Multiline);
+                inputModeBox.SelectedIndex = 0;
+                configureEditingBox.Invoke(configForm, new object[] { captureEditingBox });
+                Assert.IsTrue(captureEditingBox.ShortcutsEnabled);
+                Assert.IsTrue(captureEditingBox.Multiline);
                 ListView hotkeyList = FindControl<ListView>(configForm);
                 CollectionAssert.AreEqual(
                     new[] { "快捷键", "进程", "PID", "TID", "窗口句柄", "获取方式" },
@@ -99,6 +113,21 @@ public sealed class UiConstructionTests
                 Assert.IsNotNull(processColumnSorter);
                 Assert.AreEqual(1, processColumnSorter.ColumnIndex);
                 Assert.AreEqual(SortOrder.Ascending, processColumnSorter.Direction);
+                using var mainForm = new MainForm();
+                using var existingConfigForm = new ConfigForm(
+                    new Dictionary<string, string>(),
+                    @"C:\Temp\QuickKeyTips\shortcuts.json");
+                FieldInfo openConfigField = typeof(MainForm).GetField(
+                    "openConfigForm",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!;
+                MethodInfo editConfig = typeof(MainForm).GetMethod(
+                    "EditConfig_Click",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!;
+                openConfigField.SetValue(mainForm, existingConfigForm);
+                editConfig.Invoke(mainForm, new object?[] { null, EventArgs.Empty });
+                editConfig.Invoke(mainForm, new object?[] { null, EventArgs.Empty });
+                Assert.IsFalse(existingConfigForm.IsDisposed);
+                openConfigField.SetValue(mainForm, null);
                 Assert.IsTrue(overlayForm.DoesShowWithoutActivation);
                 Assert.IsNotNull(overlayForm.Icon);
                 Assert.AreNotEqual(0, overlayForm.ExtendedStyle & 0x08000000);

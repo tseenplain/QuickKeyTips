@@ -138,3 +138,18 @@ dotnet build QuickKeyTips.sln --no-restore --configuration Release
 - 搜索/刷新重建列表后重新应用排序器，勾选状态仍由进程名集合保存。
 - 默认 Debug 构建在用户退出 PID 247556 后完成：0 警告、0 错误，默认 apphost 已更新。
 - 隔离输出先行测试和随后默认 Debug 输出测试均为 73/73 通过，0 跳过、0 失败；隔离临时目录已清理。
+
+## 三个配置中心预期验证
+
+- UI 构造测试注入已有 `ConfigForm` 引用并重复调用托盘配置入口，确认不会创建或处置第二个配置中心。
+- UI 构造测试切换“按键录入/手动输入”，确认快捷键说明编辑控件分别关闭/恢复 `ShortcutsEnabled`，并分别保持单行/多行编辑行为。
+- 驱动管理员重启路径通过默认 Debug 编译和调用链检查；未自动点击 UAC 确认，避免改变当前权限会话。
+- 默认 Debug 构建：0 警告、0 错误；默认输出完整测试：73/73 通过，0 跳过、0 失败。
+
+## Release x64 安装包验证
+
+- `dotnet publish QuickKeyTips/QuickKeyTips.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true`：发布成功，主程序为 x64 PE。
+- MSBuild BuildTools `QuickKeyTips.Driver.vcxproj /t:Rebuild /p:Configuration=Release /p:Platform=x64`：0 警告、0 错误，驱动为 x64 PE。
+- IExpress 生成 `QuickKeyTips/bin/Release/net8.0-windows/win-x64/x64-setup.exe`，PE Machine `0x8664`，大小 53,211,136 字节。
+- 通过扫描内嵌 `MSCF` CAB 并使用 `expand.exe` 解包，得到 4 个预期文件；4 个文件 SHA-256 与打包输入全部匹配。
+- 未执行安装脚本，避免改变当前用户目录和启动额外程序；安装目标由脚本固定为 `%LOCALAPPDATA%\\QuickKeyTips`。

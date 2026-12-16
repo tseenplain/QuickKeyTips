@@ -179,3 +179,19 @@
 - 新增比较器单元测试和 UI 列点击测试；隔离输出完整测试 73/73 通过。
 - 默认 Debug 构建首次被用户运行中的 PID 247556 锁定 apphost，未终止用户进程；改用隔离输出完成测试。
 - 用户退出 PID 247556 后，默认 Debug 原位构建成功，0 警告、0 错误；默认输出完整测试 73/73 通过，隔离目录已清理，未生成 artifacts。
+
+## 功能：完成三个配置中心预期
+
+- 复核 `MainForm.EditConfig_Click`、`ConfigForm.LoadDriver_Click`、`DriverServiceManager` 和 `Grid_EditingControlShowing`；确认三个缺口分别是模态消息循环重入、管理员失败只显示文本、编辑控件保留内置快捷键。
+- `MainForm` 新增活动 `ConfigForm` 引用；重复托盘双击会恢复、激活并置顶已有窗口，关闭后引用在 `finally` 中清除。
+- `DriverServiceManager` 新增 UAC `runas` 重启入口；新实例通过 `--wait-for-process PID` 等待旧实例退出后再获取全局单实例锁；用户取消 UAC 时保留当前进程。
+- 按键录入模式下，快捷键说明编辑控件设置 `ShortcutsEnabled=false`；切换手动输入恢复内置快捷键和多行编辑行为。
+- 新增 UI 回归断言；默认 Debug 构建 0 警告、0 错误，完整测试 73/73 通过。真实 UAC 确认流程未自动触发，避免改变当前权限会话。
+
+## 构建：Release x64 安装包
+
+- 复核仓库没有现成 WiX/Inno Setup 工程，使用 Windows 自带 IExpress 生成单文件自解压安装包；未生成 `artifacts` 目录。
+- `dotnet publish` 以 `Release`、`win-x64`、自包含和单文件选项发布主程序；MSVC BuildTools 以 `Release|x64` 重建 `QuickKeyTipsDrv.sys`，均无警告和错误。
+- 安装包内置 `QuickKeyTips.exe`、`QuickKeyTipsDrv.sys`、`QuickKeyTipsDriverTest.cer` 和 `install.cmd`，安装脚本写入当前用户 `%LOCALAPPDATA%\\QuickKeyTips` 后启动程序，不自动安装测试证书或启用测试模式。
+- 生成 `QuickKeyTips/bin/Release/net8.0-windows/win-x64/x64-setup.exe`；PE Machine 为 `0x8664`，文件大小 53,211,136 字节。
+- 从安装包内嵌 CAB 解出 4 个文件并逐一比对 SHA-256，全部一致；验证未执行安装脚本，临时打包目录随后清理。

@@ -1,5 +1,5 @@
 {
-  "date": "2026-08-10",
+  "date": "2026-08-11",
   "executor": "Codex",
   "location": {
     "entry": "QuickKeyTips/Program.cs",
@@ -8,7 +8,7 @@
     "configurationUi": "QuickKeyTips/ConfigForm.cs",
     "project": "QuickKeyTips/QuickKeyTips.csproj"
   },
-  "currentTask": "为“快捷键显示”页的“运行中添加应用”进程列表增加按列升序/降序排序",
+  "currentTask": "完成配置中心防重复打开、驱动管理员重启提示和键盘录入快捷键屏蔽三个预期",
   "stack": [
     "C#",
     ".NET 8",
@@ -16,14 +16,14 @@
     "System.Threading.Mutex",
     "MSTest"
   ],
-  "originalFlow": "ProcessPickerForm 将本机进程写入“进程名/窗口标题”两列 ListView，表头不可点击，搜索或刷新重建列表后没有排序状态",
-  "testsBeforeChange": "69 项本地 Debug 测试",
+  "originalFlow": "托盘双击事件每次直接创建模态 ConfigForm；驱动权限失败只更新状态文字；按键录入编辑控件仍保留内置文本快捷键",
+  "testsBeforeChange": "73 项本地 Debug 测试",
   "observations": [
-    "运行中添加应用使用 WinForms ListView，现有两列可直接作为排序键",
-    "进程名和窗口标题均采用忽略大小写的文本排序",
-    "ListViewItemSorter 可复用 WinForms 内置排序入口，无需新增第三方依赖",
-    "搜索和刷新清空并重建条目，因此写入完成后需要显式重新应用当前排序",
-    "勾选状态通过进程名集合保存，排序不能改变选择结果"
+    "托盘 NotifyIcon 的 DoubleClick 事件可能在模态对话框消息循环期间重入",
+    "配置中心需要保留活动窗体引用并将后续请求转为激活已有窗体",
+    "驱动服务管理器已有管理员检测和失败消息，可在 UI 层追加 UAC runas 重启流程",
+    "管理员重启的新进程必须等待旧进程退出，避免全局单实例互斥锁竞态",
+    "DataGridView 编辑控件继承 TextBox 内置快捷键，按键录入时需关闭 ShortcutsEnabled"
   ],
   "sufficiency": {
     "interfaceContractKnown": true,
@@ -94,6 +94,24 @@
         "question": "重复进程名的窗口标题如何稳定排序",
         "decision": "窗口标题相同时使用进程名作为次级比较键"
       }
+    ]
+  },
+  "expectationCompletion": {
+    "ui": [
+      "QuickKeyTips/MainForm.cs",
+      "QuickKeyTips/ConfigForm.cs",
+      "QuickKeyTips/DriverServiceManager.cs",
+      "QuickKeyTips/Program.cs"
+    ],
+    "tests": "QuickKeyTips.Tests/UiConstructionTests.cs",
+    "contracts": [
+      "重复托盘双击只激活已有 ConfigForm，不创建第二个配置中心",
+      "非管理员加载驱动时询问是否以管理员重启；确认后旧实例退出，新实例等待旧 PID 后获取单实例锁",
+      "按键录入模式的快捷键说明编辑控件关闭内置快捷键，切回手动输入恢复"
+    ],
+    "risks": [
+      "UAC 取消或启动失败必须保留当前实例并显示可读错误",
+      "未执行真实 UAC 确认流程，自动测试覆盖 UI 状态和编译路径"
     ]
   },
   "singleInstance": {

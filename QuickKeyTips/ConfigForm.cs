@@ -29,6 +29,8 @@ public partial class ConfigForm : Form
     private TextBox toggleHotkeyBox = null!;
     private ListView occupiedHotkeysList = null!;
     private Label hotkeyScanStatusLabel = null!;
+    private Button hotkeyScanButton = null!;
+    private Control driverControls = null!;
     private Label driverStatusLabel = null!;
     private Button textColorButton = null!;
     private NumericUpDown fontSizeInput = null!;
@@ -249,12 +251,12 @@ public partial class ConfigForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        Control driverControls = CreateDriverControls();
-        var scanButton = CreatePrimaryButton("获取系统全局快捷键");
-        scanButton.AutoSize = true;
-        scanButton.Click += ScanGlobalHotkeys_Click;
+        driverControls = CreateDriverControls();
+        hotkeyScanButton = CreatePrimaryButton("获取系统全局快捷键");
+        hotkeyScanButton.AutoSize = true;
+        hotkeyScanButton.Click += ScanGlobalHotkeys_Click;
         var buttonFlow = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-        buttonFlow.Controls.Add(scanButton);
+        buttonFlow.Controls.Add(hotkeyScanButton);
         buttonFlow.Controls.Add(new Label
         {
             AutoSize = true,
@@ -486,13 +488,41 @@ public partial class ConfigForm : Form
         occupiedHotkeysList.Sort();
     }
 
-    private void ScanGlobalHotkeys_Click(object? sender, EventArgs e)
+    private async void ScanGlobalHotkeys_Click(object? sender, EventArgs e)
     {
-        UseWaitCursor = true;
+        hotkeyScanButton.Enabled = false;
+        driverControls.Enabled = false;
+        hotkeyScanStatusLabel.Text = "正在扫描系统全局快捷键…";
         try
         {
-            GlobalHotkeyScanResult result = GlobalHotkeyScanner.Scan(Handle);
-            occupiedHotkeysList.BeginUpdate();
+            GlobalHotkeyScanResult result = await GlobalHotkeyScanner.ScanAsync();
+            if (!IsDisposed && !Disposing)
+            {
+                ShowHotkeyScanResult(result);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!IsDisposed && !Disposing)
+            {
+                hotkeyScanStatusLabel.Text = $"扫描失败：{ex.Message}";
+            }
+        }
+        finally
+        {
+            if (!IsDisposed && !Disposing)
+            {
+                hotkeyScanButton.Enabled = true;
+                driverControls.Enabled = true;
+            }
+        }
+    }
+
+    private void ShowHotkeyScanResult(GlobalHotkeyScanResult result)
+    {
+        occupiedHotkeysList.BeginUpdate();
+        try
+        {
             occupiedHotkeysList.Items.Clear();
             foreach (GlobalHotkeyScanItem item in result.Items)
             {
@@ -520,7 +550,6 @@ public partial class ConfigForm : Form
         finally
         {
             occupiedHotkeysList.EndUpdate();
-            UseWaitCursor = false;
         }
     }
 
@@ -529,9 +558,29 @@ public partial class ConfigForm : Form
         UseWaitCursor = true;
         try
         {
-            DriverServiceManager.Load(out string message);
+            bool loaded = DriverServiceManager.Load(out string message);
             UpdateDriverStatus();
             statusLabel.Text = message;
+            if (!loaded && message.Equals(
+                    "加载内核驱动需要以管理员身份运行 QuickKeyTips。",
+                    StringComparison.Ordinal))
+            {
+                DialogResult restartChoice = MessageBox.Show(
+                    "加载自有驱动需要管理员权限，是否以管理员身份重启 QuickKeyTips？",
+                    "需要管理员权限",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+                if (restartChoice == DialogResult.Yes)
+                {
+                    bool restarted = DriverServiceManager.RestartAsAdministrator(
+                        out string restartMessage);
+                    statusLabel.Text = restartMessage;
+                    if (restarted)
+                    {
+                        BeginInvoke((MethodInvoker)Application.Exit);
+                    }
+                }
+            }
         }
         finally
         {
@@ -802,7 +851,7 @@ public partial class ConfigForm : Form
         };
         inputModeBox.Items.AddRange(new object[] { "手动输入", "按键录入" });
         inputModeBox.SelectedIndex = 0;
-        inputModeBox.SelectedIndexChanged += (_, _) => UpdateStatus();
+        inputModeBox.SelectedIndexChanged += InputModeBox_SelectedIndexChanged;
         searchFlow.Controls.Add(inputModeBox);
         searchFlow.Controls.Add(new Label
         {
@@ -892,15 +941,32 @@ public partial class ConfigForm : Form
     {
         if (e.Control is TextBox editingBox)
         {
-            bool isTipsColumn = grid.CurrentCell?.ColumnIndex == 1;
-            editingBox.Multiline = isTipsColumn && !IsCaptureMode;
-            editingBox.AcceptsReturn = isTipsColumn && !IsCaptureMode;
+            ConfigureTipsEditingBox(editingBox);
             editingBox.KeyDown -= TipsEditingBox_KeyDown;
             editingBox.KeyDown += TipsEditingBox_KeyDown;
         }
     }
 
     private bool IsCaptureMode => inputModeBox.SelectedIndex == 1;
+
+    private void InputModeBox_SelectedIndexChanged(object? sender, EventArgs e)
+    {
+        if (grid?.EditingControl is TextBox editingBox && grid.CurrentCell?.ColumnIndex == 1)
+        {
+            ConfigureTipsEditingBox(editingBox);
+        }
+
+        UpdateStatus();
+    }
+
+    private void ConfigureTipsEditingBox(TextBox editingBox)
+    {
+        bool isTipsColumn = grid.CurrentCell?.ColumnIndex == 1;
+        bool isCaptureMode = isTipsColumn && IsCaptureMode;
+        editingBox.Multiline = isTipsColumn && !isCaptureMode;
+        editingBox.AcceptsReturn = isTipsColumn && !isCaptureMode;
+        editingBox.ShortcutsEnabled = !isCaptureMode;
+    }
 
     private void TipsEditingBox_KeyDown(object? sender, KeyEventArgs e)
     {

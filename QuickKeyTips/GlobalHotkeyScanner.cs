@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace QuickKeyTips;
@@ -31,6 +32,7 @@ public sealed record GlobalHotkeyScanResult(
 public static class GlobalHotkeyScanner
 {
     private const int ProbeIdentifier = 0x5153;
+    private static readonly object ScanLock = new();
 
     public static IReadOnlyList<string> GetCommonCandidates()
     {
@@ -74,6 +76,18 @@ public static class GlobalHotkeyScanner
             .SelectMany(modifier => keyNames.Select(keyName => $"{modifier}+{keyName}"))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
+
+    public static Task<GlobalHotkeyScanResult> ScanAsync()
+    {
+        return Task.Run(() =>
+        {
+            // 占位热键归属扫描线程。一个扫描清理完成后再开始下一个。
+            lock (ScanLock)
+            {
+                return Scan(IntPtr.Zero);
+            }
+        });
     }
 
     public static GlobalHotkeyScanResult Scan(IntPtr windowHandle)

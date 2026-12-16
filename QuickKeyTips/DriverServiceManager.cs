@@ -1,6 +1,7 @@
 using Microsoft.Win32.SafeHandles;
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
@@ -31,6 +32,7 @@ public static class DriverServiceManager
 {
     public const string ServiceName = "QuickKeyTipsDrv";
     public const string DriverFileName = "QuickKeyTipsDrv.sys";
+    public const string WaitForProcessArgument = "--wait-for-process";
 
     private const uint ScManagerConnect = 0x0001;
     private const uint ScManagerCreateService = 0x0002;
@@ -57,6 +59,41 @@ public static class DriverServiceManager
     public static string GetDriverPath()
     {
         return Path.Combine(AppContext.BaseDirectory, DriverFileName);
+    }
+
+    public static bool RestartAsAdministrator(out string message)
+    {
+        string? executablePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(executablePath))
+        {
+            message = "无法定位 QuickKeyTips 程序路径，无法请求管理员重启。";
+            return false;
+        }
+
+        try
+        {
+            using Process currentProcess = Process.GetCurrentProcess();
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = executablePath,
+                Arguments = $"{WaitForProcessArgument} {currentProcess.Id}",
+                WorkingDirectory = AppContext.BaseDirectory,
+                UseShellExecute = true,
+                Verb = "runas"
+            });
+            message = "正在以管理员身份重启 QuickKeyTips。";
+            return true;
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            message = "已取消管理员重启。";
+            return false;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            message = $"无法以管理员身份重启 QuickKeyTips：{ex.Message}";
+            return false;
+        }
     }
 
     public static bool IsAdministrator()

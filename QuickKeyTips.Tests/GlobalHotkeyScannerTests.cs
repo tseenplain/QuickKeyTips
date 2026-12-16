@@ -1,5 +1,7 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace QuickKeyTips.Tests;
 
@@ -20,5 +22,21 @@ public sealed class GlobalHotkeyScannerTests
         Assert.AreEqual(
             candidates.Count,
             candidates.Distinct(System.StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [TestMethod]
+    public async Task ScanAsync_ReturnsResultsForConcurrentRequests()
+    {
+        var results = await Task.WhenAll(GlobalHotkeyScanner.ScanAsync(), GlobalHotkeyScanner.ScanAsync())
+            .WaitAsync(TimeSpan.FromSeconds(15));
+
+        foreach (GlobalHotkeyScanResult result in results)
+        {
+            Assert.IsFalse(string.IsNullOrWhiteSpace(result.Detail));
+            if (result.Mode == GlobalHotkeyScanMode.RegistrationProbe)
+            {
+                Assert.AreEqual(GlobalHotkeyScanner.GetCommonCandidates().Count, result.CandidateCount);
+            }
+        }
     }
 }

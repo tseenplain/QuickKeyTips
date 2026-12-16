@@ -11,6 +11,7 @@ public partial class MainForm : Form
 {
     private const int WmHotkey = 0x0312;
     private const int ToggleDisplayHotkeyId = 0x514B;
+    private const int AlternateToggleDisplayHotkeyId = ToggleDisplayHotkeyId + 1;
 
     private readonly ShortcutConfigManager configManager;
     private readonly OverlayForm overlay;
@@ -19,17 +20,22 @@ public partial class MainForm : Form
     private NotifyIcon notifyIcon = null!;
     private ContextMenuStrip contextMenu = null!;
     private ToolStripMenuItem displayToggleMenuItem = null!;
+    private ConfigForm? openConfigForm;
     private QuickKeyTipsSettings settings;
     private string? lastProcessName;
     private string? lastTips;
     private Rectangle lastWorkingArea;
     private bool displayEnabled = true;
-    private bool globalHotkeyRegistered;
+    private int? registeredHotkeyId;
     private bool isExiting;
 
-    public MainForm()
+    public MainForm() : this(new ShortcutConfigManager())
     {
-        configManager = new ShortcutConfigManager();
+    }
+
+    internal MainForm(ShortcutConfigManager configManager)
+    {
+        this.configManager = configManager;
         settings = ShortcutConfigManager.CreateDefaultSettings();
         overlay = new OverlayForm();
         checkTimer = new System.Windows.Forms.Timer { Interval = 300 };
@@ -85,32 +91,38 @@ public partial class MainForm : Form
 
     private void ReloadConfiguration(bool showSuccessMessage)
     {
+        QuickKeyTipsSettings loadedSettings;
         try
         {
-            settings = configManager.LoadSettings();
-            overlay.ApplyStyle(settings.OverlayStyle);
-            RegisterConfiguredGlobalHotkey(showFailureTip: true);
-            InvalidateOverlayState();
-            if (showSuccessMessage)
-            {
-                notifyIcon.ShowBalloonTip(
-                    1800,
-                    "QuickKeyTips",
-                    $"已重新加载 {settings.Shortcuts.Count} 条快捷键配置。",
-                    ToolTipIcon.Info);
-            }
+            loadedSettings = configManager.LoadSettings();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            settings = ShortcutConfigManager.CreateDefaultSettings();
-            overlay.ApplyStyle(settings.OverlayStyle);
-            RegisterConfiguredGlobalHotkey(showFailureTip: true);
-            InvalidateOverlayState();
-            MessageBox.Show(
-                $"无法加载配置，将临时使用默认值。\n\n{ex.Message}\n\n原配置不会被覆盖。",
+            TryApplySettings(settings, save: false);
+            string fallback = showSuccessMessage ? "继续使用当前配置" : "临时使用默认配置";
+            notifyIcon.ShowBalloonTip(
+                3500,
                 "配置加载失败",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Warning);
+                $"{fallback}。{ex.Message}",
+                ToolTipIcon.Warning);
+            return;
+        }
+
+        if (!TryApplySettings(loadedSettings, save: false))
+        {
+            ShowHotkeyUnavailable(loadedSettings.ToggleDisplayHotkey, "继续使用当前配置。");
+        }
+        else if (registeredHotkeyId is null)
+        {
+            ShowHotkeyUnavailable(settings.ToggleDisplayHotkey, "可通过托盘菜单启停提示。");
+        }
+        else if (showSuccessMessage)
+        {
+            notifyIcon.ShowBalloonTip(
+                1800,
+                "QuickKeyTips",
+                $"已重新加载 {settings.Shortcuts.Count} 条快捷键配置。",
+                ToolTipIcon.Info);
         }
     }
 
@@ -162,6 +174,19 @@ public partial class MainForm : Form
 
     private void EditConfig_Click(object? sender, EventArgs e)
     {
+        if (openConfigForm is not null && !openConfigForm.IsDisposed)
+        {
+            if (openConfigForm.WindowState == FormWindowState.Minimized)
+            {
+                openConfigForm.WindowState = FormWindowState.Normal;
+            }
+
+            openConfigForm.Activate();
+            openConfigForm.BringToFront();
+            return;
+        }
+
+        openConfigForm = null;
         QuickKeyTipsSettings workingSettings = settings.Clone();
         while (true)
         {
@@ -171,7 +196,21 @@ public partial class MainForm : Form
                 workingSettings.OverlayStyle,
                 workingSettings.DisabledProcesses,
                 workingSettings.ToggleDisplayHotkey);
-            if (configForm.ShowDialog() != DialogResult.OK)
+            openConfigForm = configForm;
+            DialogResult dialogResult;
+            try
+            {
+                dialogResult = configForm.ShowDialog();
+            }
+            finally
+            {
+                if (ReferenceEquals(openConfigForm, configForm))
+                {
+                    openConfigForm = null;
+                }
+            }
+
+            if (dialogResult != DialogResult.OK)
             {
                 return;
             }
@@ -185,19 +224,23 @@ public partial class MainForm : Form
             };
             try
             {
-                configManager.Save(workingSettings);
-                settings = workingSettings.Clone();
-                overlay.ApplyStyle(settings.OverlayStyle);
-                bool hotkeyRegistered = RegisterConfiguredGlobalHotkey(showFailureTip: false);
-                overlay.HideTips();
-                InvalidateOverlayState();
+                if (!TryApplySettings(workingSettings, save: true))
+                {
+                    MessageBox.Show(
+                        $"无法注册 {workingSettings.ToggleDisplayHotkey}。请选择其他组合后重试，编辑内容已保留。",
+                        "全局热键不可用",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                    continue;
+                }
+
                 notifyIcon.ShowBalloonTip(
                     1800,
                     "QuickKeyTips",
-                    hotkeyRegistered
+                    registeredHotkeyId.HasValue
                         ? $"已保存 {settings.Shortcuts.Count} 条配置；全局开关为 {settings.ToggleDisplayHotkey}。"
-                        : $"配置已保存，但 {settings.ToggleDisplayHotkey} 已被占用，系统级热键未启用。",
-                    hotkeyRegistered ? ToolTipIcon.Info : ToolTipIcon.Warning);
+                        : $"配置已保存。{settings.ToggleDisplayHotkey} 不可用，可通过托盘菜单启停提示。",
+                    registeredHotkeyId.HasValue ? ToolTipIcon.Info : ToolTipIcon.Warning);
                 return;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -252,29 +295,71 @@ public partial class MainForm : Form
         displayToggleMenuItem.Checked = displayEnabled;
     }
 
-    private bool RegisterConfiguredGlobalHotkey(bool showFailureTip)
+    internal bool TryApplySettings(QuickKeyTipsSettings updatedSettings, bool save)
     {
-        if (globalHotkeyRegistered)
+        GlobalHotkey.TryParse(settings.ToggleDisplayHotkey, out GlobalHotkeyBinding currentBinding);
+        GlobalHotkey.TryParse(updatedSettings.ToggleDisplayHotkey, out GlobalHotkeyBinding updatedBinding);
+        bool bindingChanged = currentBinding != updatedBinding;
+        int? pendingHotkeyId = null;
+
+        // 注册新组合时保留旧绑定，配置写入成功后再切换。
+        if (registeredHotkeyId is null || bindingChanged)
         {
-            GlobalHotkey.Unregister(Handle, ToggleDisplayHotkeyId);
-            globalHotkeyRegistered = false;
+            int candidateId = registeredHotkeyId == ToggleDisplayHotkeyId
+                ? AlternateToggleDisplayHotkeyId
+                : ToggleDisplayHotkeyId;
+            if (GlobalHotkey.Register(Handle, candidateId, updatedSettings.ToggleDisplayHotkey))
+            {
+                pendingHotkeyId = candidateId;
+            }
+            else if (registeredHotkeyId.HasValue || (save && bindingChanged))
+            {
+                return false;
+            }
         }
 
-        globalHotkeyRegistered = GlobalHotkey.Register(
-            Handle,
-            ToggleDisplayHotkeyId,
-            settings.ToggleDisplayHotkey);
+        if (save)
+        {
+            try
+            {
+                configManager.Save(updatedSettings);
+            }
+            catch
+            {
+                if (pendingHotkeyId is int failedId)
+                {
+                    GlobalHotkey.Unregister(Handle, failedId);
+                }
+
+                throw;
+            }
+        }
+
+        if (pendingHotkeyId.HasValue)
+        {
+            if (registeredHotkeyId is int previousId)
+            {
+                GlobalHotkey.Unregister(Handle, previousId);
+            }
+
+            registeredHotkeyId = pendingHotkeyId;
+        }
+
+        settings = updatedSettings.Clone();
+        overlay.ApplyStyle(settings.OverlayStyle);
+        overlay.HideTips();
+        InvalidateOverlayState();
         UpdateDisplayToggleMenu();
-        if (!globalHotkeyRegistered && showFailureTip)
-        {
-            notifyIcon.ShowBalloonTip(
-                2200,
-                "全局热键不可用",
-                $"{settings.ToggleDisplayHotkey} 已被其他程序占用，请在配置中心重新设置。",
-                ToolTipIcon.Warning);
-        }
+        return true;
+    }
 
-        return globalHotkeyRegistered;
+    private void ShowHotkeyUnavailable(string shortcut, string detail)
+    {
+        notifyIcon.ShowBalloonTip(
+            2200,
+            "全局热键不可用",
+            $"无法注册 {shortcut}。{detail}",
+            ToolTipIcon.Warning);
     }
 
     private void OpenConfigDirectory_Click(object? sender, EventArgs e)
@@ -306,7 +391,7 @@ public partial class MainForm : Form
 
     protected override void WndProc(ref Message message)
     {
-        if (message.Msg == WmHotkey && message.WParam.ToInt32() == ToggleDisplayHotkeyId)
+        if (message.Msg == WmHotkey && message.WParam.ToInt32() == registeredHotkeyId)
         {
             ToggleDisplayState();
             return;
@@ -334,10 +419,10 @@ public partial class MainForm : Form
     {
         if (disposing)
         {
-            if (globalHotkeyRegistered && IsHandleCreated)
+            if (registeredHotkeyId is int activeId && IsHandleCreated)
             {
-                GlobalHotkey.Unregister(Handle, ToggleDisplayHotkeyId);
-                globalHotkeyRegistered = false;
+                GlobalHotkey.Unregister(Handle, activeId);
+                registeredHotkeyId = null;
             }
 
             checkTimer.Dispose();

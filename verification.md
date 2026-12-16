@@ -1,11 +1,19 @@
 # 验证报告
 
-- 日期：2026-08-10
+- 日期：2026-08-14
 - 执行者：Codex
+
+## 2026-12-16 修复验证（Codex）
+
+- 配置文件损坏时，应用仍能创建托盘窗口并保留原文件。重复加载失败时继续使用当前设置。
+- 新热键被占用时保留旧绑定和已保存配置。配置写入失败时释放已注册的新绑定。已验证失败后重新保存可以切换热键。
+- 全局热键查询在后台执行。并发扫描请求完成后返回结果，配置窗体在界面线程更新列表。
+- Windows x64 Debug 构建通过，0 个警告、0 个错误。使用本机 .NET 8 Windows 桌面运行时，MSTest 共通过 77 项。此次未进行驱动实机集成测试。
+- 已核实启动文件 `QuickKeyTips/bin/Debug/net8.0-windows/win-x64/QuickKeyTips.exe` 及同目录的应用 DLL 和运行时配置。
 
 ## 结论
 
-当前累计修改通过本地自动验证：默认 Debug 解决方案原位构建成功，0 警告、0 错误；完整测试 73/73 通过。既有 x64 Native 驱动和系统全局快捷键排序均已验证，运行中应用的进程名/窗口标题排序也已通过自动测试。
+当前累计修改通过本地自动验证：本轮三个配置中心预期已实现；默认 Debug 解决方案原位构建成功，0 警告、0 错误；完整测试 73/73 通过。配置中心重复打开保护、键盘录入快捷键屏蔽和既有排序功能均已通过 UI/单元测试；Release x64 单文件安装包已生成并完成内嵌文件校验。
 
 ## 验收映射
 
@@ -25,6 +33,10 @@
 | 获取常用系统全局快捷键占用 | `GlobalHotkeyScanner.cs`、候选组合测试、全局快捷键分页 |
 | 系统全局快捷键结果排序 | `ConfigForm.cs`、`GlobalHotkeyListItemComparer.cs`、比较器测试和 UI 列点击测试 |
 | 运行中添加应用列表排序 | `ProcessPickerForm.cs`、`ProcessListItemComparer.cs`、比较器测试和 UI 列点击测试 |
+| 配置中心重复打开保护 | `MainForm.cs` 活动 `ConfigForm` 引用、`UiConstructionTests.cs` 重入调用测试 |
+| 驱动管理员重启提示 | `ConfigForm.cs`、`DriverServiceManager.cs`、`Program.cs` UAC 重启与旧 PID 等待链路 |
+| 键盘录入屏蔽表格快捷键 | `ConfigForm.cs` 编辑控件配置、`UiConstructionTests.cs` 模式切换断言 |
+| Release x64 安装包 | `QuickKeyTips/bin/Release/net8.0-windows/win-x64/x64-setup.exe`；IExpress 内嵌 CAB 解包和 SHA-256 校验 |
 | 自有驱动真实枚举与自动降级 | `QuickKeyTips.Driver/Driver.c`、`QuickKeyTipsDriverHotkeyEnumerator.cs`、协议解析测试 |
 | 修复当前会话热键表定位失败 | `SGDGetUserSessionState`、`HKInsertHashElement` 指令特征、Build 22631 显式节点布局、有限链表锚点及阶段诊断 |
 | 完整复现 OpenArk 定位测试 | 旧版数据节路径、OpenArk 2026 会话状态路径、独立兼容 IOCTL、管理员通过 TRX |
@@ -40,4 +52,4 @@
 
 ## 实机结论与未执行项
 
-未接入 CI，也未委托人工验证。通过反汇编本机 OpenArk 2026，确认其新版路径调用 `win32ksgd.sys!SGDGetUserSessionState`，并从 `win32kfull.sys` 指令特征取得本机会话热键表偏移 `0x31C0`。Windows 11 23H2 Build 22631.7219 管理员集成测试已使用 OpenArk 兼容模式返回 217 条真实热键，并解析到多个非零 PID 与进程名。单实例冒烟测试读取到第二进程提示“应用程序已启动”，且首进程保持运行。排序测试确认全局快捷键数值/文本列以及运行中应用的进程名/窗口标题列均按正确类型比较；默认 Debug 文件已在用户退出 PID 247556 后原位更新，不生成 `artifacts`。
+未接入 CI，也未委托人工验证。通过反汇编本机 OpenArk 2026，确认其新版路径调用 `win32ksgd.sys!SGDGetUserSessionState`，并从 `win32kfull.sys` 指令特征取得本机会话热键表偏移 `0x31C0`。Windows 11 23H2 Build 22631.7219 管理员集成测试已使用 OpenArk 兼容模式返回 217 条真实热键，并解析到多个非零 PID 与进程名。单实例冒烟测试读取到第二进程提示“应用程序已启动”，且首实例保持运行。三个配置中心预期通过默认 Debug 构建和 73 项自动测试；UAC“确定”分支未在自动测试中实际触发，仅完成调用链和编译验证，不生成 `artifacts`。
