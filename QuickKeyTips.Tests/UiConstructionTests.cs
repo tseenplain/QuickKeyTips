@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Windows.Forms;
+using Ui = AntdUI;
 
 namespace QuickKeyTips.Tests;
 
@@ -22,7 +23,7 @@ public sealed class UiConstructionTests
             try
             {
                 using var configForm = new ConfigForm(
-                    new Dictionary<string, string> { ["notepad.exe"] = "Ctrl+S: 保存" },
+                    new Dictionary<string, string> { ["notepad.exe"] = "Ctrl+S: 保存\nCtrl+O: 打开", ["explorer.exe"] = "F2: 重命名" },
                     @"C:\Temp\QuickKeyTips\shortcuts.json",
                     new OverlayStyleSettings
                     {
@@ -39,10 +40,10 @@ public sealed class UiConstructionTests
                 Assert.IsTrue(configForm.MinimumSize.Width >= 760);
                 Assert.IsTrue(configForm.Controls.Count > 0);
                 Assert.IsNotNull(configForm.Icon);
-                TabControl tabs = FindControl<TabControl>(configForm);
+                Ui.Tabs tabs = FindControl<Ui.Tabs>(configForm);
                 CollectionAssert.AreEqual(
                     new[] { "全局快捷键", "快捷键显示", "快捷键样式" },
-                    tabs.TabPages.Cast<TabPage>().Select(page => page.Text).ToArray());
+                    tabs.Pages.Cast<Ui.TabPage>().Select(page => page.Text).ToArray());
                 MenuStrip menu = FindControl<MenuStrip>(configForm);
                 CollectionAssert.AreEqual(
                     new[] { "文件(&F)", "帮助(&H)" },
@@ -61,38 +62,9 @@ public sealed class UiConstructionTests
                 AssertOverlayStylePage(configForm, tabs);
                 Assert.IsTrue(configForm.GetUpdatedDisabledProcesses().Contains("notepad.exe"));
                 Assert.AreEqual("Ctrl+Shift+K", configForm.GetUpdatedToggleDisplayHotkey());
-                DataGridView grid = FindControl<DataGridView>(configForm);
-                Assert.AreEqual("Enabled", grid.Columns[2].Name);
-                Assert.AreEqual(false, grid.Rows[0].Cells[2].Value);
-                ComboBox inputModeBox = FindControl<ComboBox>(configForm);
-                grid.CurrentCell = grid.Rows[0].Cells[1];
-                MethodInfo configureEditingBox = typeof(ConfigForm).GetMethod(
-                    "ConfigureTipsEditingBox",
-                    BindingFlags.Instance | BindingFlags.NonPublic)!;
-                using var captureEditingBox = new TextBox();
-                inputModeBox.SelectedIndex = 1;
-                configureEditingBox.Invoke(configForm, new object[] { captureEditingBox });
-                Assert.IsFalse(captureEditingBox.ShortcutsEnabled);
-                Assert.IsFalse(captureEditingBox.Multiline);
-                inputModeBox.SelectedIndex = 0;
-                configureEditingBox.Invoke(configForm, new object[] { captureEditingBox });
-                Assert.IsTrue(captureEditingBox.ShortcutsEnabled);
-                Assert.IsTrue(captureEditingBox.Multiline);
-                ListView hotkeyList = FindControl<ListView>(configForm);
-                CollectionAssert.AreEqual(
-                    new[] { "快捷键", "进程", "PID", "TID", "窗口句柄", "获取方式" },
-                    hotkeyList.Columns.Cast<ColumnHeader>().Select(column => column.Text).ToArray());
-                Assert.AreEqual(ColumnHeaderStyle.Clickable, hotkeyList.HeaderStyle);
-                RaiseColumnClick(hotkeyList, 2);
-                var ascendingSorter = hotkeyList.ListViewItemSorter as GlobalHotkeyListItemComparer;
-                Assert.IsNotNull(ascendingSorter);
-                Assert.AreEqual(2, ascendingSorter.ColumnIndex);
-                Assert.AreEqual(SortOrder.Ascending, ascendingSorter.Direction);
-                RaiseColumnClick(hotkeyList, 2);
-                var descendingSorter = hotkeyList.ListViewItemSorter as GlobalHotkeyListItemComparer;
-                Assert.IsNotNull(descendingSorter);
-                Assert.AreEqual(2, descendingSorter.ColumnIndex);
-                Assert.AreEqual(SortOrder.Descending, descendingSorter.Direction);
+                AssertApplicationEditor(configForm, tabs);
+                AssertGlobalHotkeyTable(configForm, tabs);
+                configForm.Hide();
                 Assert.AreEqual("选择本地运行进程", processPickerForm.Text);
                 Assert.IsTrue(processPickerForm.Controls.Count > 0);
                 Assert.IsNotNull(processPickerForm.Icon);
@@ -154,17 +126,80 @@ public sealed class UiConstructionTests
         }
     }
 
-    private static void AssertOverlayStylePage(ConfigForm form, TabControl tabs)
+    private static void AssertApplicationEditor(ConfigForm form, Ui.Tabs tabs)
+    {
+        tabs.SelectedIndex = 1;
+        Control page = tabs.SelectedTab!;
+        var process = (Ui.Input)page.Controls.Find("ApplicationProcessName", true).Single();
+        var notes = (TextBox)page.Controls.Find("ApplicationShortcutNotes", true).Single();
+        var search = (Ui.Input)page.Controls.Find("ApplicationSearch", true).Single();
+        var mode = (Ui.Segmented)page.Controls.Find("ShortcutInputMode", true).Single();
+        Assert.AreEqual("explorer.exe", process.Text);
+        notes.Text = "F3: 搜索";
+
+        search.Text = "notepad";
+        var select = (Ui.Button)page.Controls.Find("SelectApplication", true).Single();
+        select.PerformClick();
+        Assert.AreEqual("notepad.exe", process.Text);
+        Assert.AreEqual("Ctrl+S: 保存" + Environment.NewLine + "Ctrl+O: 打开", notes.Text);
+        var toggle = (Ui.Switch)page.Controls.Find("ApplicationDisplaySwitch", true).Single();
+        Assert.IsFalse(toggle.Checked);
+        toggle.Checked = true;
+
+        mode.SelectIndex = 1;
+        Assert.IsFalse(notes.ShortcutsEnabled);
+        MethodInfo capture = notes.GetType().GetMethod("ProcessCmdKey", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.IsTrue((bool)capture.Invoke(notes, new object[] { new Message(), Keys.Control | Keys.V })!);
+        StringAssert.EndsWith(notes.Text, "Ctrl+V");
+        mode.SelectIndex = 0;
+        Assert.IsTrue(notes.ShortcutsEnabled);
+        Assert.IsTrue(notes.Multiline);
+
+        search.Text = string.Empty;
+        ((Ui.Button)page.Controls.Find("SelectApplication", true).Single(row => row.Text == "explorer.exe")).PerformClick();
+        Assert.AreEqual("F3: 搜索", notes.Text);
+        MethodInfo collect = typeof(ConfigForm).GetMethod("TryCollectData", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var arguments = new object?[3];
+        Assert.IsTrue((bool)collect.Invoke(form, arguments)!);
+        StringAssert.EndsWith(((Dictionary<string, string>)arguments[0]!)["notepad.exe"], "Ctrl+V");
+        Assert.IsFalse(((HashSet<string>)arguments[1]!).Contains("notepad.exe"));
+    }
+
+    private static void AssertGlobalHotkeyTable(ConfigForm form, Ui.Tabs tabs)
+    {
+        tabs.SelectedIndex = 0;
+        var table = (Ui.Table)tabs.SelectedTab!.Controls.Find("SystemHotkeyResults", true).Single();
+        CollectionAssert.AreEqual(new[] { "快捷键", "进程", "PID", "TID", "窗口句柄", "获取方式" },
+            table.Columns.Cast<Ui.Column>().Select(column => column.Title).ToArray());
+        Assert.IsTrue(table.Columns.Cast<Ui.Column>().All(column => column.SortOrder));
+        var items = new[]
+        {
+            new GlobalHotkeyScanItem("Ctrl+Shift+K", "QuickKeyTips.exe", 42, 51, 21, "驱动枚举"),
+            new GlobalHotkeyScanItem("Ctrl+Shift+V", "example.exe", 120, 61, 31, "驱动枚举"),
+            new GlobalHotkeyScanItem("Ctrl+Shift+T", "another.exe", 3, 41, 81, "驱动枚举")
+        };
+        MethodInfo show = typeof(ConfigForm).GetMethod("ShowHotkeyScanResult", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        show.Invoke(form, new object[] { new GlobalHotkeyScanResult(GlobalHotkeyScanMode.QuickKeyTipsDriver, items, 0, string.Empty) });
+        CollectionAssert.AreEqual(items, (GlobalHotkeyScanItem[])table.DataSource!);
+        table.Columns[2].SortMode = Ui.SortMode.ASC;
+        table.Sort(table.Columns[2]);
+        CollectionAssert.AreEqual(new uint?[] { 3, 42, 120 },
+            table.SortList().OfType<GlobalHotkeyScanItem>().Select(item => item.ProcessId).ToArray());
+    }
+
+    private static void AssertOverlayStylePage(ConfigForm form, Ui.Tabs tabs)
     {
         form.Opacity = 0;
         form.ShowInTaskbar = false;
-        tabs.SelectedIndex = 2;
         form.Show();
+        tabs.SelectTab(2);
+        Application.DoEvents();
         Control page = tabs.SelectedTab!;
         var preview = (Panel)page.Controls.Find("OverlayDesktopPreview", true).Single();
-        var transparent = (CheckBox)page.Controls.Find("OverlayTransparentBackground", true).Single();
-        var background = (Button)page.Controls.Find("OverlayBackgroundColor", true).Single();
-        var margin = (NumericUpDown)page.Controls.Find("OverlayScreenMargin", true).Single();
+        var transparent = (Ui.Switch)page.Controls.Find("OverlayTransparentBackground", true).Single();
+        var background = (Ui.ColorPicker)page.Controls.Find("OverlayBackgroundColor", true).Single();
+        var margin = (Ui.InputNumber)page.Controls.Find("OverlayScreenMargin", true).Single();
+        var opacity = (Ui.Slider)page.Controls.Find("OverlayOpacitySlider", true).Single();
         Assert.IsTrue(transparent.Checked);
         Assert.IsFalse(background.Enabled);
 
@@ -206,8 +241,8 @@ public sealed class UiConstructionTests
         transparent.Checked = true;
         Assert.IsFalse(background.Enabled);
         Assert.AreEqual(-1, FindPreviewBackgroundLeft(preview, backdrop));
-        tabs.SelectedIndex = 0;
-        form.Hide();
+        opacity.Value = 68;
+        Assert.AreEqual(0.68, form.GetUpdatedOverlayStyle().Opacity, 0.001);
     }
 
     private static int FindPreviewBackgroundLeft(Panel preview, Color background)

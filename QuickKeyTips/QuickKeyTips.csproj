@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="QuickKeyTips.Tests" />
+    <PackageReference Include="AntdUI" Version="2.4.24" />
   </ItemGroup>
 
   <ItemGroup>
