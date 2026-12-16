@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
@@ -38,8 +39,8 @@ public partial class ConfigForm : Form
     private NumericUpDown maximumWidthInput = null!;
     private NumericUpDown marginInput = null!;
     private Panel overlayPreview = null!;
-    private Label overlayPreviewLabel = null!;
     private Font? overlayPreviewFont;
+    private bool updatingOverlayStyleControls;
     private int hotkeySortColumn = -1;
     private SortOrder hotkeySortDirection = SortOrder.None;
 
@@ -355,49 +356,32 @@ public partial class ConfigForm : Form
 
     private Control CreateOverlayStylePanel()
     {
-        var container = new Panel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(18, 6, 18, 6),
-            BackColor = Color.FromArgb(245, 247, 250)
-        };
-        var group = new GroupBox
-        {
-            Dock = DockStyle.Fill,
-            Text = "左下角提示样式",
-            ForeColor = Color.FromArgb(51, 65, 85),
-            Padding = new Padding(10, 7, 10, 8)
-        };
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
+            Padding = new Padding(18, 12, 18, 8),
             ColumnCount = 2,
             RowCount = 1
         };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 270));
-
-        var controls = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            WrapContents = true,
-            AutoScroll = true,
-            Padding = new Padding(0, 4, 8, 0)
-        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 39));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 61));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         backgroundColorButton = CreateColorButton(overlayStyle.GetBackgroundColor());
+        backgroundColorButton.Name = "OverlayBackgroundColor";
         transparentBackgroundCheckBox = new CheckBox
         {
             AutoSize = true,
-            Text = "透明背景",
-            Checked = overlayStyle.TransparentBackground,
-            Margin = new Padding(2, 6, 0, 0)
+            Name = "OverlayTransparentBackground",
+            Text = "透明",
+            Checked = overlayStyle.TransparentBackground
         };
         textColorButton = CreateColorButton(overlayStyle.GetTextColor());
         fontSizeInput = CreateNumberInput(8, 32, (decimal)overlayStyle.FontSize, 0.5M, 1);
         opacityInput = CreateNumberInput(30, 100, (decimal)(overlayStyle.Opacity * 100), 5, 0);
         maximumWidthInput = CreateNumberInput(280, 900, overlayStyle.MaximumWidth, 20, 0);
         marginInput = CreateNumberInput(0, 120, overlayStyle.Margin, 2, 0);
+        marginInput.Name = "OverlayScreenMargin";
 
         backgroundColorButton.Click += (_, _) => PickColor(backgroundColorButton, true);
         transparentBackgroundCheckBox.CheckedChanged += (_, _) => UpdateOverlayStyleFromControls();
@@ -407,35 +391,68 @@ public partial class ConfigForm : Form
         maximumWidthInput.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
         marginInput.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
 
-        controls.Controls.Add(CreateLabeledControl("背景色", backgroundColorButton));
-        controls.Controls.Add(CreateLabeledControl("背景显示", transparentBackgroundCheckBox));
-        controls.Controls.Add(CreateLabeledControl("文字色", textColorButton));
-        controls.Controls.Add(CreateLabeledControl("字号", fontSizeInput));
-        controls.Controls.Add(CreateLabeledControl("透明度 %", opacityInput));
-        controls.Controls.Add(CreateLabeledControl("最大宽度", maximumWidthInput));
-        controls.Controls.Add(CreateLabeledControl("屏幕边距", marginInput));
+        var settingsCard = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = SurfaceColor,
+            Margin = new Padding(0, 0, 12, 0),
+            Padding = new Padding(18, 14, 18, 14),
+            AutoScroll = true
+        };
+        var settingsLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1
+        };
+        settingsLayout.Controls.Add(CreateStyleSection("外观",
+            ("背景模式", transparentBackgroundCheckBox),
+            ("背景色", backgroundColorButton),
+            ("文字色", textColorButton),
+            ("字号（pt）", fontSizeInput),
+            ("不透明度（%）", opacityInput)));
+        settingsLayout.Controls.Add(CreateStyleSection("大小与位置",
+            ("最大宽度（px）", maximumWidthInput),
+            ("屏幕边距（px）", marginInput)));
+        settingsCard.Controls.Add(settingsLayout);
 
+        var previewCard = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = SurfaceColor,
+            Margin = Padding.Empty,
+            Padding = new Padding(18, 14, 18, 14),
+            ColumnCount = 1,
+            RowCount = 3
+        };
+        previewCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        previewCard.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        previewCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         overlayPreview = new Panel
         {
+            Name = "OverlayDesktopPreview",
             Dock = DockStyle.Fill,
-            Margin = new Padding(8, 4, 0, 4),
-            Padding = new Padding(12, 8, 12, 8)
+            Margin = Padding.Empty,
+            BackColor = Color.FromArgb(203, 219, 238),
+            AccessibleName = "快捷键提示实时预览"
         };
-        overlayPreviewLabel = new Label
+        overlayPreview.Paint += PaintOverlayPreview;
+        overlayPreview.Resize += (_, _) => overlayPreview.Invalidate();
+        previewCard.Controls.Add(CreateStyleHeading("实时预览"), 0, 0);
+        previewCard.Controls.Add(overlayPreview, 0, 1);
+        previewCard.Controls.Add(new Label
         {
-            Dock = DockStyle.Fill,
-            Text = "Ctrl+S: 保存  ·  Ctrl+O: 打开",
-            TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = true
-        };
-        overlayPreview.Controls.Add(overlayPreviewLabel);
+            AutoSize = true,
+            Text = "提示显示在当前应用所在屏幕的左下角。",
+            ForeColor = Color.FromArgb(71, 85, 105),
+            Margin = new Padding(0, 10, 0, 0)
+        }, 0, 2);
 
-        layout.Controls.Add(controls, 0, 0);
-        layout.Controls.Add(overlayPreview, 1, 0);
-        group.Controls.Add(layout);
-        container.Controls.Add(group);
+        layout.Controls.Add(settingsCard, 0, 0);
+        layout.Controls.Add(previewCard, 1, 0);
         UpdateOverlayPreview();
-        return container;
+        return layout;
     }
 
     private void ToggleHotkeyBox_KeyDown(object? sender, KeyEventArgs e)
@@ -661,13 +678,23 @@ public partial class ConfigForm : Form
         occupiedHotkeysList.Items.Clear();
         hotkeyScanStatusLabel.Text = "配置已导入，请重新扫描占用情况";
 
-        SetColorButton(backgroundColorButton, overlayStyle.GetBackgroundColor());
-        SetColorButton(textColorButton, overlayStyle.GetTextColor());
-        transparentBackgroundCheckBox.Checked = overlayStyle.TransparentBackground;
-        fontSizeInput.Value = (decimal)overlayStyle.FontSize;
-        opacityInput.Value = (decimal)(overlayStyle.Opacity * 100);
-        maximumWidthInput.Value = overlayStyle.MaximumWidth;
-        marginInput.Value = overlayStyle.Margin;
+        // 批量导入时，控件的变更事件不能把旧值写回正在应用的样式。
+        updatingOverlayStyleControls = true;
+        try
+        {
+            SetColorButton(backgroundColorButton, overlayStyle.GetBackgroundColor());
+            SetColorButton(textColorButton, overlayStyle.GetTextColor());
+            transparentBackgroundCheckBox.Checked = overlayStyle.TransparentBackground;
+            fontSizeInput.Value = (decimal)overlayStyle.FontSize;
+            opacityInput.Value = (decimal)(overlayStyle.Opacity * 100);
+            maximumWidthInput.Value = overlayStyle.MaximumWidth;
+            marginInput.Value = overlayStyle.Margin;
+        }
+        finally
+        {
+            updatingOverlayStyleControls = false;
+        }
+
         UpdateOverlayPreview();
     }
 
@@ -683,24 +710,55 @@ public partial class ConfigForm : Form
             MessageBoxIcon.Information);
     }
 
-    private static Control CreateLabeledControl(string labelText, Control control)
+    private static TableLayoutPanel CreateStyleSection(string heading, params (string Label, Control Input)[] rows)
     {
-        var panel = new FlowLayoutPanel
+        var panel = new TableLayoutPanel
         {
             AutoSize = true,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            Margin = new Padding(0, 0, 12, 0)
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Dock = DockStyle.Top,
+            ColumnCount = 2,
+            RowCount = rows.Length + 1,
+            Margin = new Padding(0, 0, 0, 12)
         };
-        panel.Controls.Add(new Label
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        Label title = CreateStyleHeading(heading);
+        panel.Controls.Add(title, 0, 0);
+        panel.SetColumnSpan(title, 2);
+
+        for (int index = 0; index < rows.Length; index++)
+        {
+            (string label, Control input) = rows[index];
+            panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+            panel.Controls.Add(new Label
+            {
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
+                Margin = Padding.Empty,
+                Text = label,
+                ForeColor = Color.FromArgb(51, 65, 85)
+            }, 0, index + 1);
+            input.AccessibleName = label;
+            input.Anchor = AnchorStyles.Right;
+            input.Margin = Padding.Empty;
+            panel.Controls.Add(input, 1, index + 1);
+        }
+
+        return panel;
+    }
+
+    private static Label CreateStyleHeading(string title)
+    {
+        return new Label
         {
             AutoSize = true,
-            Text = labelText,
-            ForeColor = Color.FromArgb(71, 85, 105),
-            Margin = new Padding(2, 0, 0, 3)
-        });
-        panel.Controls.Add(control);
-        return panel;
+            Text = title,
+            ForeColor = HeaderColor,
+            Font = SystemFonts.CaptionFont,
+            Margin = new Padding(0, 0, 0, 10)
+        };
     }
 
     private static Button CreateColorButton(Color color)
@@ -771,6 +829,11 @@ public partial class ConfigForm : Form
 
     private void UpdateOverlayStyleFromControls()
     {
+        if (updatingOverlayStyleControls)
+        {
+            return;
+        }
+
         overlayStyle.TransparentBackground = transparentBackgroundCheckBox.Checked;
         overlayStyle.FontSize = (float)fontSizeInput.Value;
         overlayStyle.Opacity = (double)opacityInput.Value / 100;
@@ -783,22 +846,69 @@ public partial class ConfigForm : Form
     private void UpdateOverlayPreview()
     {
         backgroundColorButton.Enabled = !overlayStyle.TransparentBackground;
-        overlayPreview.BackColor = overlayStyle.TransparentBackground
-            ? Color.Transparent
-            : overlayStyle.GetBackgroundColor();
-        overlayPreviewLabel.ForeColor = overlayStyle.GetTextColor();
-        overlayPreviewLabel.Text = overlayStyle.TransparentBackground
-            ? "透明背景  ·  Ctrl+S: 保存"
-            : "Ctrl+S: 保存  ·  Ctrl+O: 打开";
-        overlayPreviewLabel.Font = Control.DefaultFont;
-        overlayPreviewFont?.Dispose();
-        overlayPreviewFont = new Font(
-            Control.DefaultFont.FontFamily,
-            overlayStyle.FontSize,
-            FontStyle.Regular,
-            GraphicsUnit.Point);
-        overlayPreviewLabel.Font = overlayPreviewFont;
+        if (overlayPreviewFont?.SizeInPoints != overlayStyle.FontSize)
+        {
+            overlayPreviewFont?.Dispose();
+            overlayPreviewFont = new Font(Control.DefaultFont.FontFamily, overlayStyle.FontSize);
+        }
+
+        overlayPreview.Invalidate();
     }
+
+    private void PaintOverlayPreview(object? sender, PaintEventArgs e)
+    {
+        Rectangle desktop = overlayPreview.ClientRectangle;
+        if (desktop.Width < 40 || desktop.Height < 40 || overlayPreviewFont is null)
+        {
+            return;
+        }
+
+        Graphics graphics = e.Graphics;
+        using var desktopBrush = new LinearGradientBrush(desktop,
+            Color.FromArgb(202, 220, 241), Color.FromArgb(77, 108, 151), LinearGradientMode.Vertical);
+        graphics.FillRectangle(desktopBrush, desktop);
+        var appWindow = new Rectangle(desktop.Width / 5, desktop.Height / 7,
+            desktop.Width * 7 / 10, desktop.Height * 5 / 8);
+        int titleHeight = Math.Min(appWindow.Height, ScaleLogicalPixels(32));
+        using var windowBrush = new SolidBrush(Color.FromArgb(247, 250, 253));
+        using var titleBrush = new SolidBrush(Color.FromArgb(231, 239, 249));
+        graphics.FillRectangle(windowBrush, appWindow);
+        var titleBar = new Rectangle(appWindow.X, appWindow.Y, appWindow.Width, titleHeight);
+        graphics.FillRectangle(titleBrush, titleBar);
+        titleBar.Inflate(-ScaleLogicalPixels(10), 0);
+        TextRenderer.DrawText(graphics, "记事本", Control.DefaultFont, titleBar, HeaderColor,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+
+        // 缩放屏幕尺寸参数，保持提示锚定在预览工作区的左下角。
+        float scale = Math.Min(1F, Math.Min(desktop.Width / 760F, desktop.Height / 410F));
+        int inset = ScaleLogicalPixels(8) + (int)Math.Round(overlayStyle.Margin * scale);
+        int padding = ScaleLogicalPixels(10);
+        int innerWidth = Math.Min((int)(overlayStyle.MaximumWidth * scale), desktop.Width - 2 * (inset + padding));
+        int innerHeight = desktop.Height - 2 * (inset + padding);
+        if (innerWidth < 1 || innerHeight < 1)
+        {
+            return;
+        }
+
+        const string sample = "Ctrl+S   保存\nCtrl+O   打开文件\nCtrl+Shift+S   将当前文档另存为新文件";
+        SizeF textSize = graphics.MeasureString(sample, overlayPreviewFont, innerWidth);
+        int textWidth = Math.Clamp((int)Math.Ceiling(textSize.Width), 1, innerWidth);
+        int textHeight = Math.Clamp((int)Math.Ceiling(textSize.Height), 1, innerHeight);
+        var tooltip = new Rectangle(inset, desktop.Bottom - inset - textHeight - 2 * padding,
+            textWidth + 2 * padding, textHeight + 2 * padding);
+        int alpha = (int)Math.Round(overlayStyle.Opacity * 255);
+        if (!overlayStyle.TransparentBackground)
+        {
+            using var backgroundBrush = new SolidBrush(Color.FromArgb(alpha, overlayStyle.GetBackgroundColor()));
+            graphics.FillRectangle(backgroundBrush, tooltip);
+        }
+
+        tooltip.Inflate(-padding, -padding);
+        using var textBrush = new SolidBrush(Color.FromArgb(alpha, overlayStyle.GetTextColor()));
+        graphics.DrawString(sample, overlayPreviewFont, textBrush, tooltip);
+    }
+
+    private int ScaleLogicalPixels(int pixels) => (int)Math.Round(pixels * DeviceDpi / 96F);
 
     private Control CreateToolBar()
     {
@@ -1281,11 +1391,6 @@ public partial class ConfigForm : Form
     {
         if (disposing)
         {
-            if (overlayPreviewLabel is not null)
-            {
-                overlayPreviewLabel.Font = Control.DefaultFont;
-            }
-
             overlayPreviewFont?.Dispose();
         }
 

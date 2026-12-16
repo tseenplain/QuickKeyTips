@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -57,6 +58,7 @@ public sealed class UiConstructionTests
                 Assert.AreEqual(13F, configForm.GetUpdatedOverlayStyle().FontSize);
                 Assert.AreEqual(28, configForm.GetUpdatedOverlayStyle().Margin);
                 Assert.IsTrue(configForm.GetUpdatedOverlayStyle().TransparentBackground);
+                AssertOverlayStylePage(configForm, tabs);
                 Assert.IsTrue(configForm.GetUpdatedDisabledProcesses().Contains("notepad.exe"));
                 Assert.AreEqual("Ctrl+Shift+K", configForm.GetUpdatedToggleDisplayHotkey());
                 DataGridView grid = FindControl<DataGridView>(configForm);
@@ -148,8 +150,82 @@ public sealed class UiConstructionTests
 
         if (capturedException is not null)
         {
-            throw capturedException;
+            ExceptionDispatchInfo.Capture(capturedException).Throw();
         }
+    }
+
+    private static void AssertOverlayStylePage(ConfigForm form, TabControl tabs)
+    {
+        form.Opacity = 0;
+        form.ShowInTaskbar = false;
+        tabs.SelectedIndex = 2;
+        form.Show();
+        Control page = tabs.SelectedTab!;
+        var preview = (Panel)page.Controls.Find("OverlayDesktopPreview", true).Single();
+        var transparent = (CheckBox)page.Controls.Find("OverlayTransparentBackground", true).Single();
+        var background = (Button)page.Controls.Find("OverlayBackgroundColor", true).Single();
+        var margin = (NumericUpDown)page.Controls.Find("OverlayScreenMargin", true).Single();
+        Assert.IsTrue(transparent.Checked);
+        Assert.IsFalse(background.Enabled);
+
+        MethodInfo applyImport = typeof(ConfigForm).GetMethod(
+            "ApplyImportedSettings", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        applyImport.Invoke(form, new object[]
+        {
+            new QuickKeyTipsSettings
+            {
+                Shortcuts = form.GetUpdatedData(),
+                DisabledProcesses = form.GetUpdatedDisabledProcesses(),
+                ToggleDisplayHotkey = form.GetUpdatedToggleDisplayHotkey(),
+                OverlayStyle = new OverlayStyleSettings
+                {
+                    BackgroundColor = "#182332",
+                    FontSize = 18F,
+                    Opacity = 1,
+                    MaximumWidth = 420,
+                    Margin = 12
+                }
+            }
+        });
+
+        OverlayStyleSettings importedStyle = form.GetUpdatedOverlayStyle();
+        Assert.IsFalse(transparent.Checked);
+        Assert.IsTrue(background.Enabled);
+        Assert.AreEqual(18F, importedStyle.FontSize);
+        Assert.AreEqual(1D, importedStyle.Opacity);
+        Assert.AreEqual(420, importedStyle.MaximumWidth);
+        Assert.AreEqual(12, importedStyle.Margin);
+        Assert.IsTrue(preview.Width > 200 && preview.Height > 120, $"预览尺寸为 {preview.Size}。");
+
+        Color backdrop = importedStyle.GetBackgroundColor();
+        int initialLeft = FindPreviewBackgroundLeft(preview, backdrop);
+        Assert.IsTrue(initialLeft >= 0, "未绘制提示背景。");
+        margin.Value = 60;
+        Assert.AreEqual(60, form.GetUpdatedOverlayStyle().Margin);
+        Assert.IsTrue(FindPreviewBackgroundLeft(preview, backdrop) > initialLeft, "屏幕边距未移动预览中的提示。");
+        transparent.Checked = true;
+        Assert.IsFalse(background.Enabled);
+        Assert.AreEqual(-1, FindPreviewBackgroundLeft(preview, backdrop));
+        tabs.SelectedIndex = 0;
+        form.Hide();
+    }
+
+    private static int FindPreviewBackgroundLeft(Panel preview, Color background)
+    {
+        using var bitmap = new Bitmap(preview.Width, preview.Height);
+        preview.DrawToBitmap(bitmap, preview.ClientRectangle);
+        for (int x = 0; x < bitmap.Width; x++)
+        {
+            for (int y = bitmap.Height / 2; y < bitmap.Height; y++)
+            {
+                if (bitmap.GetPixel(x, y).ToArgb() == background.ToArgb())
+                {
+                    return x;
+                }
+            }
+        }
+
+        return -1;
     }
 
     private static void RaiseColumnClick(ListView listView, int columnIndex)
