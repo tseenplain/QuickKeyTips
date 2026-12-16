@@ -16,6 +16,8 @@ public partial class ConfigForm
     private Control driverControls = null!;
     private Label driverStatusLabel = null!;
     private Ui.Tag driverStateTag = null!;
+    private Ui.Tag scanSourceTag = null!;
+    private FlowLayoutPanel toggleKeycaps = null!;
     private IReadOnlyList<GlobalHotkeyScanItem> scannedHotkeys = Array.Empty<GlobalHotkeyScanItem>();
 
     private Ui.TabPage CreateGlobalHotkeyPage()
@@ -61,19 +63,44 @@ public partial class ConfigForm
             BorderWidth = 1,
             Radius = 7
         };
+        toggleKeycaps = CreateActionRow();
+        toggleKeycaps.BackColor = Color.White;
+        toggleKeycaps.Click += (_, _) => toggleHotkeyBox.Focus();
+        toggleHotkeyBox.Enter += (_, _) => toggleHotkeyBox.BringToFront();
+        toggleHotkeyBox.Leave += (_, _) => toggleKeycaps.BringToFront();
         outline.Controls.Add(toggleHotkeyBox);
+        outline.Controls.Add(toggleKeycaps);
+        toggleKeycaps.BringToFront();
+        RefreshToggleKeycaps();
         layout.Controls.Add(outline, 0, 2);
         return layout;
+    }
+
+    private void RefreshToggleKeycaps()
+    {
+        foreach (Control cap in toggleKeycaps.Controls.Cast<Control>().ToArray())
+        {
+            cap.Dispose();
+        }
+
+        foreach (string key in updatedToggleDisplayHotkey.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            var cap = new Ui.Tag
+            {
+                Text = key, Radius = 4, BorderWidth = 1, Height = 22,
+                Width = TextRenderer.MeasureText(key, Font).Width + 8,
+                Margin = new Padding(0, 0, 3, 0), Cursor = Cursors.Hand
+            };
+            cap.Click += (_, _) => toggleHotkeyBox.Focus();
+            toggleKeycaps.Controls.Add(cap);
+        }
     }
 
     private Control CreateDriverControls()
     {
         var layout = CreateRows(23, 23, -1);
-        var heading = CreateColumns(76);
-        heading.Controls.Add(CreateUiLabel("自有驱动", headingFont), 0, 0);
-        driverStateTag = new Ui.Tag { Dock = DockStyle.Fill, Margin = Padding.Empty, Radius = 5 };
-        heading.Controls.Add(driverStateTag, 1, 0);
-        layout.Controls.Add(heading, 0, 0);
+        driverStateTag = new Ui.Tag { BorderWidth = 0 };
+        layout.Controls.Add(CreateTaggedHeading("自有驱动", driverStateTag, 62), 0, 0);
         driverStatusLabel = CreateUiLabel(string.Empty, color: SecondaryColor);
         layout.Controls.Add(driverStatusLabel, 0, 1);
         var buttons = CreateActionRow();
@@ -92,7 +119,8 @@ public partial class ConfigForm
     {
         var layout = CreateRows(42, -1, 26);
         var header = CreateColumns(70);
-        header.Controls.Add(CreateUiLabel("系统全局快捷键", headingFont), 0, 0);
+        scanSourceTag = new Ui.Tag { Visible = false, BorderWidth = 0, Type = Ui.TTypeMini.Primary };
+        header.Controls.Add(CreateTaggedHeading("系统全局快捷键", scanSourceTag, 78), 0, 0);
         var actions = CreateActionRow(rightAligned: true);
         hotkeyScanButton = CreateAction("扫描快捷键", 115, primary: true);
         hotkeyScanButton.Click += ScanGlobalHotkeys_Click;
@@ -167,6 +195,7 @@ public partial class ConfigForm
 
         updatedToggleDisplayHotkey = shortcut;
         toggleHotkeyBox.Text = shortcut.Replace("+", "  +  ", StringComparison.Ordinal);
+        RefreshToggleKeycaps();
         occupiedHotkeysTable.DataSource = scannedHotkeys.ToArray();
         statusLabel.Text = $"全局开关热键已设为 {shortcut}";
     }
@@ -175,6 +204,9 @@ public partial class ConfigForm
     {
         scannedHotkeys = result.Items;
         occupiedHotkeysTable.DataSource = scannedHotkeys.ToArray();
+        scanSourceTag.Text = result.Mode == GlobalHotkeyScanMode.QuickKeyTipsDriver ? "驱动枚举" : "注册探测";
+        scanSourceTag.Visible = true;
+        hotkeyScanButton.Text = "重新扫描";
         hotkeyScanStatusLabel.Text = result.Mode == GlobalHotkeyScanMode.QuickKeyTipsDriver
             ? $"已枚举 {result.Items.Count} 个系统全局快捷键。{result.Detail}"
             : $"已探测 {result.CandidateCount} 个常用组合，发现 {result.Items.Count} 个不可用。{result.Detail}";

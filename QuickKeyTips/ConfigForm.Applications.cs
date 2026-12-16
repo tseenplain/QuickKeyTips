@@ -17,7 +17,7 @@ public partial class ConfigForm
     private Panel applicationList = null!;
     private Label applicationCount = null!;
     private Label editorHint = null!;
-    private Label editorState = null!;
+    private Ui.Tag editorState = null!;
     private Control applicationEditor = null!;
     private ApplicationDraft? selectedApplication;
     private bool populatingApplicationEditor;
@@ -67,12 +67,9 @@ public partial class ConfigForm
 
     private Control CreateApplicationEditor()
     {
-        var layout = CreateRows(32, 23, 42, 42, -1, 27);
-        var title = CreateColumns(76);
-        title.Controls.Add(CreateUiLabel("编辑应用", headingFont), 0, 0);
-        editorState = CreateUiLabel(string.Empty, color: SecondaryColor);
-        title.Controls.Add(editorState, 1, 0);
-        layout.Controls.Add(title, 0, 0);
+        var layout = CreateRows(30, 23, 42, 42, 172, 27, -1);
+        editorState = new Ui.Tag { BorderWidth = 0 };
+        layout.Controls.Add(CreateTaggedHeading("编辑应用", editorState, 65), 0, 0);
         layout.Controls.Add(CreateUiLabel("进程名", color: SecondaryColor), 0, 1);
         var processRow = CreateColumns(75);
         processNameInput = CreateInput("应用进程名，例如 notepad.exe", "ApplicationProcessName");
@@ -208,7 +205,7 @@ public partial class ConfigForm
         var row = CreateColumns(83);
         row.Tag = app;
         row.Dock = DockStyle.Top;
-        row.Height = ScaleLogicalPixels(45);
+        row.Height = ScaleLogicalPixels(53);
         row.BackColor = ReferenceEquals(app, selectedApplication) ? LightBlue : SurfaceColor;
         var select = CreateAction(GetApplicationLabel(app));
         select.Name = "SelectApplication";
@@ -242,12 +239,13 @@ public partial class ConfigForm
         };
         appCell.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 40));
         appCell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        appCell.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var avatar = new Ui.Avatar
         {
             Name = "ApplicationAvatar",
             Text = GetApplicationInitial(app),
             Radius = 7,
-            BackColor = AccentColor,
+            BackColor = GetApplicationAvatarColor(app),
             ForeColor = Color.White,
             Size = new Size(28, 28),
             Anchor = AnchorStyles.None,
@@ -255,7 +253,23 @@ public partial class ConfigForm
         };
         avatar.Click += (_, _) => SelectApplication(app);
         appCell.Controls.Add(avatar, 0, 0);
-        appCell.Controls.Add(select, 1, 0);
+        string? detail = GetApplicationDetail(app);
+        if (detail is null)
+        {
+            appCell.Controls.Add(select, 1, 0);
+        }
+        else
+        {
+            var identity = CreateRows(30, -1);
+            select.Font = headingFont;
+            select.Margin = Padding.Empty;
+            var detailLabel = CreateUiLabel(detail, color: SecondaryColor);
+            detailLabel.Padding = new Padding(7, 0, 0, 4);
+            detailLabel.Click += (_, _) => SelectApplication(app);
+            identity.Controls.Add(select, 0, 0);
+            identity.Controls.Add(detailLabel, 0, 1);
+            appCell.Controls.Add(identity, 1, 0);
+        }
         row.Controls.Add(appCell, 0, 0);
         row.Controls.Add(toggle, 1, 0);
         return row;
@@ -266,6 +280,26 @@ public partial class ConfigForm
 
     private static string GetApplicationInitial(ApplicationDraft app) =>
         string.IsNullOrWhiteSpace(app.ProcessName) ? "?" : char.ToUpperInvariant(app.ProcessName.Trim()[0]).ToString();
+
+    private static string? GetApplicationDetail(ApplicationDraft app) => app.ProcessName.Trim().ToLowerInvariant() switch
+    {
+        "notepad.exe" => "记事本",
+        "explorer.exe" => "文件资源管理器",
+        "chrome.exe" => "Google Chrome",
+        "msedge.exe" => "Microsoft Edge",
+        "code.exe" => "Visual Studio Code",
+        "windowsterminal.exe" => "Windows Terminal",
+        _ => null
+    };
+
+    private static Color GetApplicationAvatarColor(ApplicationDraft app) => GetApplicationInitial(app) switch
+    {
+        "C" => Color.FromArgb(173, 100, 34),
+        "E" => Color.FromArgb(30, 133, 112),
+        "M" => Color.FromArgb(101, 121, 150),
+        "P" or "T" => Color.FromArgb(108, 93, 164),
+        _ => AccentColor
+    };
 
     private void SelectApplication(ApplicationDraft? app)
     {
@@ -298,15 +332,25 @@ public partial class ConfigForm
             return;
         }
 
-        Control? row = applicationList.Controls.Cast<Control>().FirstOrDefault(item => ReferenceEquals(item.Tag, selectedApplication));
-        if (row?.Controls.Find("SelectApplication", true).FirstOrDefault() is Ui.Button button)
+        // 失焦发生在选择其他行之前，只替换改名后需要更新的行，保留其他行的点击目标。
+        int index = applicationList.Controls.Cast<Control>().ToList().FindIndex(item => ReferenceEquals(item.Tag, selectedApplication));
+        if (index < 0 || applicationList.Controls[index].Controls.Find("SelectApplication", true).FirstOrDefault()?.Text ==
+            GetApplicationLabel(selectedApplication))
         {
-            button.Text = GetApplicationLabel(selectedApplication);
+            return;
         }
 
-        if (row?.Controls.Find("ApplicationAvatar", true).FirstOrDefault() is Ui.Avatar avatar)
+        applicationList.SuspendLayout();
+        try
         {
-            avatar.Text = GetApplicationInitial(selectedApplication);
+            applicationList.Controls[index].Dispose();
+            Control row = CreateApplicationRow(selectedApplication);
+            applicationList.Controls.Add(row);
+            applicationList.Controls.SetChildIndex(row, index);
+        }
+        finally
+        {
+            applicationList.ResumeLayout();
         }
     }
 
@@ -314,7 +358,7 @@ public partial class ConfigForm
     {
         applicationCount.Text = $"共 {applications.Count} 个应用，{applications.Count(app => app.Enabled)} 个已启用";
         editorState.Text = selectedApplication is null ? "未选择应用" : selectedApplication.Enabled ? "已启用" : "已停用";
-        editorState.ForeColor = selectedApplication?.Enabled == true ? Color.FromArgb(35, 120, 63) : SecondaryColor;
+        editorState.Type = selectedApplication?.Enabled == true ? Ui.TTypeMini.Success : Ui.TTypeMini.Default;
     }
 
     private void UpdateApplicationCaptureMode()

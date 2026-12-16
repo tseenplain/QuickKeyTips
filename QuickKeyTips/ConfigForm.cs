@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 using Ui = AntdUI;
 
@@ -23,6 +24,7 @@ public partial class ConfigForm : Form
     private Label statusLabel = null!;
     private Ui.Button saveButton = null!;
     private Ui.Tabs settingsTabs = null!;
+    private readonly List<Bitmap> pageIcons = new();
     private Ui.ColorPicker backgroundColorButton = null!;
     private Ui.Switch transparentBackgroundCheckBox = null!;
     private Ui.ColorPicker textColorButton = null!;
@@ -70,13 +72,33 @@ public partial class ConfigForm : Form
         var header = CreateColumns(73);
         header.Padding = new Padding(20, 0, 10, 0);
         header.BackColor = Color.White;
-        header.Controls.Add(CreateUiLabel("QuickKeyTips   /   配置中心", headingFont), 0, 0);
+        var brand = CreateActionRow();
+        brand.Padding = new Padding(0, 5, 0, 0);
+        var brandMark = new Ui.Avatar
+        {
+            Text = "K", Radius = 8, BackColor = AccentColor, ForeColor = Color.White,
+            Size = new Size(33, 33), Margin = new Padding(0, 2, 9, 0)
+        };
+        Label brandLabel = CreateUiLabel("QuickKeyTips   /   配置中心", headingFont);
+        brandLabel.Dock = DockStyle.None;
+        brandLabel.Size = new Size(224, 36);
+        brand.Controls.Add(brandMark);
+        brand.Controls.Add(brandLabel);
+        header.Controls.Add(brand, 0, 0);
         header.Controls.Add(menuStrip, 1, 0);
         rootLayout.Controls.Add(header, 0, 0);
-        settingsTabs = new Ui.Tabs { Dock = DockStyle.Fill, Margin = Padding.Empty };
-        settingsTabs.Pages.Add(CreateGlobalHotkeyPage());
-        settingsTabs.Pages.Add(CreateShortcutDisplayPage());
-        settingsTabs.Pages.Add(CreatePage("快捷键样式", "自定义屏幕左下角提示的颜色、文字和位置。", CreateOverlayStylePanel()));
+        settingsTabs = new Ui.Tabs
+        {
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty,
+            BackColor = SurfaceColor,
+            Font = headingFont,
+            Gap = 16,
+            Style = new Ui.Tabs.StyleLine { Padding = 12, Radius = 2, Back = CardBorder }
+        };
+        AddSettingsTab(CreateGlobalHotkeyPage());
+        AddSettingsTab(CreateShortcutDisplayPage());
+        AddSettingsTab(CreatePage("快捷键样式", "自定义屏幕左下角提示的颜色、文字和位置。", CreateOverlayStylePanel()));
         rootLayout.Controls.Add(settingsTabs, 0, 1);
         rootLayout.Controls.Add(CreateFooter(), 0, 2);
         Controls.Add(rootLayout);
@@ -135,6 +157,7 @@ public partial class ConfigForm : Form
             Checked = overlayStyle.TransparentBackground
         };
         textColorButton = CreateColorButton(overlayStyle.GetTextColor());
+        textColorButton.Name = "OverlayTextColor";
         fontSizeInput = CreateNumberInput(8, 32, (decimal)overlayStyle.FontSize, 0.5M, 1);
         opacityInput = CreateNumberInput(30, 100, (decimal)(overlayStyle.Opacity * 100), 5, 0);
         maximumWidthInput = CreateNumberInput(280, 900, overlayStyle.MaximumWidth, 20, 0);
@@ -205,30 +228,25 @@ public partial class ConfigForm : Form
             BackColor = SurfaceColor,
             Margin = Padding.Empty,
             ColumnCount = 1,
-            RowCount = 3
+            RowCount = 2
         };
-        previewCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        previewCard.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
         previewCard.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        previewCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         overlayPreview = new Panel
         {
             Name = "OverlayDesktopPreview",
             Dock = DockStyle.Fill,
             Margin = Padding.Empty,
-            BackColor = Color.FromArgb(203, 219, 238),
+            BackColor = SurfaceColor,
             AccessibleName = "快捷键提示实时预览"
         };
         overlayPreview.Paint += PaintOverlayPreview;
         overlayPreview.Resize += (_, _) => overlayPreview.Invalidate();
-        previewCard.Controls.Add(CreateStyleHeading("实时预览"), 0, 0);
-        previewCard.Controls.Add(overlayPreview, 0, 1);
-        previewCard.Controls.Add(new Label
+        previewCard.Controls.Add(CreateTaggedHeading("实时预览", new Ui.Tag
         {
-            AutoSize = true,
-            Text = "提示显示在当前应用所在屏幕的左下角。",
-            ForeColor = Color.FromArgb(71, 85, 105),
-            Margin = new Padding(0, 10, 0, 0)
-        }, 0, 2);
+            Text = "屏幕左下角", Type = Ui.TTypeMini.Primary, BorderWidth = 0
+        }, 86, rightAligned: true), 0, 0);
+        previewCard.Controls.Add(overlayPreview, 0, 1);
 
         layout.Controls.Add(CreateCard(settingsCard, new Padding(0, 0, 6, 0)), 0, 0);
         layout.Controls.Add(CreateCard(previewCard, new Padding(6, 0, 0, 0)), 1, 0);
@@ -365,8 +383,10 @@ public partial class ConfigForm : Form
         overlayStyle = normalized.OverlayStyle.Normalize();
         LoadApplications();
         toggleHotkeyBox.Text = updatedToggleDisplayHotkey.Replace("+", "  +  ", StringComparison.Ordinal);
+        RefreshToggleKeycaps();
         scannedHotkeys = Array.Empty<GlobalHotkeyScanItem>();
         occupiedHotkeysTable.DataSource = Array.Empty<GlobalHotkeyScanItem>();
+        scanSourceTag.Visible = false;
         hotkeyScanStatusLabel.Text = "配置已导入，请重新扫描占用情况";
 
         // 导入时批量重设控件，跳过中途触发的值变更事件。
@@ -533,21 +553,42 @@ public partial class ConfigForm : Form
         }
 
         Graphics graphics = e.Graphics;
+        Color textColor = overlayStyle.GetTextColor();
+        bool darkTextOnDesktop = overlayStyle.TransparentBackground && textColor.GetBrightness() < 0.45F;
+        Color desktopBottom = darkTextOnDesktop ? Color.FromArgb(165, 191, 226) : Color.FromArgb(87, 120, 172);
         using var desktopBrush = new LinearGradientBrush(desktop,
-            Color.FromArgb(202, 220, 241), Color.FromArgb(77, 108, 151), LinearGradientMode.Vertical);
-        graphics.FillRectangle(desktopBrush, desktop);
-        var appWindow = new Rectangle(desktop.Width / 5, desktop.Height / 7,
-            desktop.Width * 7 / 10, desktop.Height * 5 / 8);
+            Color.FromArgb(202, 225, 251), desktopBottom, LinearGradientMode.Vertical);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using (GraphicsPath desktopShape = RoundedPreviewRectangle(desktop, ScaleLogicalPixels(10)))
+        {
+            graphics.FillPath(desktopBrush, desktopShape);
+            GraphicsState backdrop = graphics.Save();
+            graphics.SetClip(desktopShape);
+            using var ribbon = new SolidBrush(Color.FromArgb(38, 71, 111, 176));
+            graphics.FillEllipse(ribbon, desktop.Width * 2 / 5, desktop.Height / 10,
+                desktop.Width * 4 / 5, desktop.Height * 11 / 10);
+            graphics.FillEllipse(ribbon, desktop.Width * 3 / 5, desktop.Height / 5,
+                desktop.Width * 3 / 5, desktop.Height);
+            graphics.Restore(backdrop);
+        }
+
+        var appWindow = new Rectangle(desktop.Width * 22 / 100, desktop.Height / 7,
+            desktop.Width * 56 / 100, desktop.Height * 54 / 100);
         int titleHeight = Math.Min(appWindow.Height, ScaleLogicalPixels(32));
         using var windowBrush = new SolidBrush(Color.FromArgb(247, 250, 253));
         using var titleBrush = new SolidBrush(Color.FromArgb(231, 239, 249));
         Rectangle shadow = appWindow;
         shadow.Offset(ScaleLogicalPixels(5), ScaleLogicalPixels(6));
         using var shadowBrush = new SolidBrush(Color.FromArgb(45, 29, 62, 110));
-        graphics.FillRectangle(shadowBrush, shadow);
-        graphics.FillRectangle(windowBrush, appWindow);
+        using GraphicsPath shadowShape = RoundedPreviewRectangle(shadow, ScaleLogicalPixels(8));
+        using GraphicsPath windowShape = RoundedPreviewRectangle(appWindow, ScaleLogicalPixels(8));
+        graphics.FillPath(shadowBrush, shadowShape);
+        graphics.FillPath(windowBrush, windowShape);
         var titleBar = new Rectangle(appWindow.X, appWindow.Y, appWindow.Width, titleHeight);
+        GraphicsState titleClip = graphics.Save();
+        graphics.SetClip(windowShape);
         graphics.FillRectangle(titleBrush, titleBar);
+        graphics.Restore(titleClip);
         titleBar.Inflate(-ScaleLogicalPixels(10), 0);
         TextRenderer.DrawText(graphics, "记事本", Control.DefaultFont, titleBar, HeaderColor,
             TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
@@ -576,22 +617,79 @@ public partial class ConfigForm : Form
             return;
         }
 
-        const string sample = "Ctrl+S   保存\nCtrl+O   打开文件\nCtrl+Shift+S   将当前文档另存为新文件";
-        SizeF textSize = graphics.MeasureString(sample, overlayPreviewFont, innerWidth);
-        int textWidth = Math.Clamp((int)Math.Ceiling(textSize.Width), 1, innerWidth);
-        int textHeight = Math.Clamp((int)Math.Ceiling(textSize.Height), 1, innerHeight);
-        var tooltip = new Rectangle(inset, desktop.Bottom - inset - textHeight - 2 * padding,
-            textWidth + 2 * padding, textHeight + 2 * padding);
+        string[][] combinations = { new[] { "Ctrl", "S" }, new[] { "Ctrl", "O" }, new[] { "Ctrl", "Shift", "S" } };
+        string[] descriptions = { "保存", "打开文件", "另存为" };
+        int gap = ScaleLogicalPixels(4);
+        int keyPadding = ScaleLogicalPixels(6);
+        int keyHeight = (int)Math.Ceiling(overlayPreviewFont.GetHeight(graphics)) + ScaleLogicalPixels(6);
+        int rowHeight = keyHeight + ScaleLogicalPixels(5);
+        if (rowHeight * combinations.Length > innerHeight)
+        {
+            return;
+        }
+
+        int KeyWidth(string key) => (int)Math.Ceiling(graphics.MeasureString(key, overlayPreviewFont).Width) + keyPadding * 2;
+        int keyColumn = combinations[^1].Sum(key => KeyWidth(key) + gap) + ScaleLogicalPixels(10);
+        int descriptionWidth = (int)Math.Ceiling(graphics.MeasureString("打开文件", overlayPreviewFont).Width);
+        bool showKeycaps = keyColumn + descriptionWidth <= innerWidth;
+        const string plainSample = "Ctrl+S   保存\nCtrl+O   打开文件\nCtrl+Shift+S   另存为";
+        int textWidth = showKeycaps ? keyColumn + descriptionWidth : innerWidth;
+        int textHeight = showKeycaps ? rowHeight * combinations.Length - gap :
+            Math.Min(innerHeight, (int)Math.Ceiling(graphics.MeasureString(plainSample, overlayPreviewFont, innerWidth).Height));
+        var tooltip = new Rectangle(inset, desktop.Bottom - inset - textHeight - 2 * padding, textWidth + 2 * padding, textHeight + 2 * padding);
         int alpha = (int)Math.Round(overlayStyle.Opacity * 255);
         if (!overlayStyle.TransparentBackground)
         {
             using var backgroundBrush = new SolidBrush(Color.FromArgb(alpha, overlayStyle.GetBackgroundColor()));
-            graphics.FillRectangle(backgroundBrush, tooltip);
+            using GraphicsPath tooltipShape = RoundedPreviewRectangle(tooltip, ScaleLogicalPixels(8));
+            graphics.FillPath(backgroundBrush, tooltipShape);
         }
 
         tooltip.Inflate(-padding, -padding);
-        using var textBrush = new SolidBrush(Color.FromArgb(alpha, overlayStyle.GetTextColor()));
-        graphics.DrawString(sample, overlayPreviewFont, textBrush, tooltip);
+        using var textBrush = new SolidBrush(Color.FromArgb(alpha, textColor));
+        if (!showKeycaps)
+        {
+            graphics.DrawString(plainSample, overlayPreviewFont, textBrush, tooltip);
+            return;
+        }
+
+        using var keyFill = new SolidBrush(Color.FromArgb(alpha / 8, textColor));
+        using var keyBorder = new Pen(Color.FromArgb(alpha / 3, textColor));
+        using var centered = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        using var inline = new StringFormat { LineAlignment = StringAlignment.Center };
+        for (int row = 0; row < combinations.Length; row++)
+        {
+            int x = tooltip.X;
+            int y = tooltip.Y + row * rowHeight;
+            foreach (string key in combinations[row])
+            {
+                var cap = new Rectangle(x, y, KeyWidth(key), keyHeight);
+                using GraphicsPath capShape = RoundedPreviewRectangle(cap, ScaleLogicalPixels(4));
+                if (!overlayStyle.TransparentBackground)
+                {
+                    graphics.FillPath(keyFill, capShape);
+                }
+
+                graphics.DrawPath(keyBorder, capShape);
+                graphics.DrawString(key, overlayPreviewFont, textBrush, cap, centered);
+                x = cap.Right + gap;
+            }
+
+            var action = new Rectangle(tooltip.X + keyColumn, y, descriptionWidth + gap, keyHeight);
+            graphics.DrawString(descriptions[row], overlayPreviewFont, textBrush, action, inline);
+        }
+    }
+
+    private static GraphicsPath RoundedPreviewRectangle(Rectangle bounds, int radius)
+    {
+        int diameter = Math.Max(1, Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height)));
+        var shape = new GraphicsPath();
+        shape.AddArc(bounds.Left, bounds.Top, diameter, diameter, 180, 90);
+        shape.AddArc(bounds.Right - diameter, bounds.Top, diameter, diameter, 270, 90);
+        shape.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
+        shape.AddArc(bounds.Left, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+        shape.CloseFigure();
+        return shape;
     }
 
     private int ScaleLogicalPixels(int pixels) => (int)Math.Round(pixels * DeviceDpi / 96F);
@@ -671,6 +769,10 @@ public partial class ConfigForm : Form
         {
             base.Dispose(true);
             overlayPreviewFont?.Dispose();
+            foreach (Bitmap icon in pageIcons)
+            {
+                icon.Dispose();
+            }
             pageTitleFont.Dispose();
             headingFont.Dispose();
             return;

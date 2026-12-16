@@ -83,7 +83,7 @@ public partial class ConfigForm
 
     private Ui.TabPage CreatePage(string title, string description, Control content)
     {
-        var page = new Ui.TabPage { Text = title, BackColor = PageColor };
+        var page = new Ui.TabPage { Text = title, BackColor = PageColor, Font = SystemFonts.MessageBoxFont };
         var layout = CreateRows(34, 30, -1);
         layout.Padding = new Padding(22, 10, 22, 12);
         layout.Controls.Add(CreateUiLabel(title, pageTitleFont), 0, 0);
@@ -91,6 +91,60 @@ public partial class ConfigForm
         layout.Controls.Add(content, 0, 2);
         page.Controls.Add(layout);
         return page;
+    }
+
+    private Control CreateTaggedHeading(string title, Ui.Tag tag, int tagWidth, bool rightAligned = false)
+    {
+        var header = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty
+        };
+        header.ColumnStyles.Add(rightAligned ? new ColumnStyle(SizeType.Percent, 100) : new ColumnStyle(SizeType.AutoSize));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, tagWidth));
+        header.ColumnStyles.Add(rightAligned ? new ColumnStyle(SizeType.Absolute, 0) : new ColumnStyle(SizeType.Percent, 100));
+        Label label = CreateUiLabel(title, headingFont);
+        label.AutoSize = !rightAligned;
+        label.Margin = new Padding(0, 0, 8, 0);
+        tag.Height = 23;
+        tag.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        tag.Margin = new Padding(0, 2, 0, 2);
+        tag.Radius = 5;
+        header.Controls.Add(label, 0, 0);
+        header.Controls.Add(tag, 1, 0);
+        return header;
+    }
+
+    private void AddSettingsTab(Ui.TabPage page)
+    {
+        var icon = new Bitmap(20, 20);
+        using Graphics graphics = Graphics.FromImage(icon);
+        graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var pen = new Pen(AccentColor, 1.5F);
+        switch (settingsTabs.Pages.Count)
+        {
+            case 0:
+                graphics.DrawRectangle(pen, 2, 5, 15, 10);
+                graphics.DrawLine(pen, 6, 11, 13, 11);
+                graphics.DrawLine(pen, 6, 8, 14, 8);
+                break;
+            case 1:
+                graphics.DrawRectangle(pen, 2, 3, 15, 11);
+                graphics.DrawLine(pen, 9, 14, 9, 17);
+                graphics.DrawLine(pen, 5, 17, 13, 17);
+                break;
+            default:
+                for (int row = 0; row < 3; row++)
+                {
+                    int y = 5 + row * 5;
+                    graphics.DrawLine(pen, 2, y, 17, y);
+                    graphics.DrawLine(pen, 6 + row * 3, y - 2, 6 + row * 3, y + 2);
+                }
+                break;
+        }
+
+        pageIcons.Add(icon);
+        page.Icon = icon;
+        settingsTabs.Pages.Add(page);
     }
 
     private static Ui.Button CreateAction(string text, int width = 96, bool primary = false)
