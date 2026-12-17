@@ -2,6 +2,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
@@ -52,6 +53,7 @@ public sealed class UiConstructionTests
                 Assert.IsTrue(fileMenu.DropDownItems
                     .Cast<ToolStripItem>()
                     .Any(item => item.Text?.Contains("导入配置", StringComparison.Ordinal) == true));
+                Assert.IsTrue(fileMenu.DropDownItems.Cast<ToolStripItem>().Any(item => item.Text?.Contains("导出配置") == true));
                 var helpMenu = (ToolStripMenuItem)menu.Items[1];
                 Assert.IsTrue(helpMenu.DropDownItems
                     .Cast<ToolStripItem>()
@@ -64,6 +66,7 @@ public sealed class UiConstructionTests
                 Assert.AreEqual("Ctrl+Shift+K", configForm.GetUpdatedToggleDisplayHotkey());
                 AssertApplicationEditor(configForm, tabs);
                 AssertGlobalHotkeyTable(configForm, tabs);
+                AssertToggleHotkeyEditor(configForm, tabs.SelectedTab!);
                 configForm.Hide();
                 Assert.AreEqual("选择本地运行进程", processPickerForm.Text);
                 Assert.IsTrue(processPickerForm.Controls.Count > 0);
@@ -105,11 +108,16 @@ public sealed class UiConstructionTests
                 Assert.IsTrue(overlayForm.DoesShowWithoutActivation);
                 Assert.IsNotNull(overlayForm.Icon);
                 Assert.AreNotEqual(0, overlayForm.ExtendedStyle & 0x08000000);
-                overlayForm.ApplyStyle(new OverlayStyleSettings { TransparentBackground = true });
-                Assert.AreEqual(overlayForm.BackColor, overlayForm.TransparencyKey);
-                AssertTransparentRenderingContainsNoBlendedColor(overlayForm);
-                overlayForm.ApplyStyle(new OverlayStyleSettings { TransparentBackground = false });
-                Assert.AreEqual(Color.Empty, overlayForm.TransparencyKey);
+                Assert.AreNotEqual(0, overlayForm.ExtendedStyle & 0x00080000);
+                Size compact = AssertLayeredOverlay(overlayForm, new OverlayStyleSettings { TransparentBackground = true });
+                Size keycaps = AssertLayeredOverlay(overlayForm,
+                    new OverlayStyleSettings { StyleType = OverlayStyleType.Keycaps, TransparentBackground = true });
+                Assert.IsTrue(keycaps.Height > compact.Height, "桌面提示应切换到带键帽的布局。");
+                AssertLayeredOverlay(overlayForm, new OverlayStyleSettings { FontFamilyName = "Consolas" });
+                foreach (OverlayPosition position in Enum.GetValues<OverlayPosition>())
+                {
+                    AssertLayeredOverlay(overlayForm, new OverlayStyleSettings { Position = position });
+                }
             }
             catch (Exception ex)
             {
@@ -199,7 +207,15 @@ public sealed class UiConstructionTests
         var transparent = (Ui.Switch)page.Controls.Find("OverlayTransparentBackground", true).Single();
         var background = (Ui.ColorPicker)page.Controls.Find("OverlayBackgroundColor", true).Single();
         var margin = (Ui.InputNumber)page.Controls.Find("OverlayScreenMargin", true).Single();
+        var width = (Ui.InputNumber)page.Controls.Find("OverlayMaximumWidth", true).Single();
+        var widthSlider = (Ui.Slider)page.Controls.Find("OverlayMaximumWidthSlider", true).Single();
+        var marginSlider = (Ui.Slider)page.Controls.Find("OverlayScreenMarginSlider", true).Single();
+        var position = (Ui.Select)page.Controls.Find("OverlayPosition", true).Single();
         var opacity = (Ui.Slider)page.Controls.Find("OverlayOpacitySlider", true).Single();
+        var styleType = (Ui.Segmented)page.Controls.Find("OverlayStyleType", true).Single();
+        var font = (Ui.Select)page.Controls.Find("OverlayFontFamily", true).Single();
+        Assert.AreEqual(0, styleType.SelectIndex);
+        Assert.AreEqual(0, font.SelectedIndex);
         Assert.IsTrue(transparent.Checked);
         Assert.IsFalse(background.Enabled);
 
@@ -214,6 +230,8 @@ public sealed class UiConstructionTests
                 ToggleDisplayHotkey = form.GetUpdatedToggleDisplayHotkey(),
                 OverlayStyle = new OverlayStyleSettings
                 {
+                    StyleType = OverlayStyleType.Keycaps,
+                    FontFamilyName = "Consolas",
                     BackgroundColor = "#182332",
                     FontSize = 18F,
                     Opacity = 1,
@@ -224,25 +242,107 @@ public sealed class UiConstructionTests
         });
 
         OverlayStyleSettings importedStyle = form.GetUpdatedOverlayStyle();
+        Assert.AreEqual(1, styleType.SelectIndex);
+        Assert.AreEqual(OverlayStyleType.Keycaps, importedStyle.StyleType);
+        Assert.AreEqual("Consolas", importedStyle.FontFamilyName);
+        Assert.AreEqual("Consolas", font.Text);
+        using (Font applied = importedStyle.CreateFont())
+        {
+            Assert.AreEqual("Consolas", applied.Name);
+        }
+
+        font.SelectedIndex = 0;
+        Assert.AreEqual(string.Empty, form.GetUpdatedOverlayStyle().FontFamilyName);
+        AssertFontWheelRequiresFocus(form, font);
+        using (Font fallback = new OverlayStyleSettings { FontFamilyName = "QuickKeyTips-Missing-Font" }.CreateFont())
+        {
+            Assert.AreEqual(Control.DefaultFont.Name, fallback.Name);
+        }
         Assert.IsFalse(transparent.Checked);
         Assert.IsTrue(background.Enabled);
         Assert.AreEqual(18F, importedStyle.FontSize);
         Assert.AreEqual(1D, importedStyle.Opacity);
         Assert.AreEqual(420, importedStyle.MaximumWidth);
+        Assert.AreEqual(420, widthSlider.Value);
+        widthSlider.Value = 470;
+        Assert.AreEqual(470M, width.Value);
+        Assert.AreEqual(470, form.GetUpdatedOverlayStyle().MaximumWidth);
+        width.Value = 420;
+        Assert.AreEqual(420, widthSlider.Value);
         Assert.AreEqual(12, importedStyle.Margin);
+        Assert.AreEqual(12, marginSlider.Value);
         Assert.IsTrue(preview.Width > 200 && preview.Height > 120, $"预览尺寸为 {preview.Size}。");
 
         Color backdrop = importedStyle.GetBackgroundColor();
         int initialLeft = FindPreviewBackgroundLeft(preview, backdrop);
         Assert.IsTrue(initialLeft >= 0, "未绘制提示背景。");
         margin.Value = 60;
+        Assert.AreEqual(60, marginSlider.Value);
         Assert.AreEqual(60, form.GetUpdatedOverlayStyle().Margin);
         Assert.IsTrue(FindPreviewBackgroundLeft(preview, backdrop) > initialLeft, "屏幕边距未移动预览中的提示。");
+        marginSlider.Value = 12;
+        Assert.AreEqual(12M, margin.Value);
+        position.SelectedIndex = (int)OverlayPosition.BottomRight;
+        Assert.AreEqual(OverlayPosition.BottomRight, form.GetUpdatedOverlayStyle().Position);
+        Assert.IsTrue(FindPreviewBackgroundLeft(preview, backdrop) > preview.Width / 2, "选择右下角后，预览应移动到右侧。");
         transparent.Checked = true;
         Assert.IsFalse(background.Enabled);
         Assert.AreEqual(-1, FindPreviewBackgroundLeft(preview, backdrop));
         opacity.Value = 68;
         Assert.AreEqual(0.68, form.GetUpdatedOverlayStyle().Opacity, 0.001);
+        styleType.SelectIndex = 0;
+        Assert.AreEqual(OverlayStyleType.Compact, form.GetUpdatedOverlayStyle().StyleType);
+    }
+
+    private static void AssertFontWheelRequiresFocus(ConfigForm form, Ui.Select font)
+    {
+        MethodInfo mouseWheel = typeof(Ui.Select).GetMethod("OnMouseWheel", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        void Scroll(int delta) => mouseWheel.Invoke(font, new object[] { new HandledMouseEventArgs(MouseButtons.None, 0, 0, 0, delta) });
+
+        Assert.IsTrue(((Control)form.CancelButton!).Focus());
+        Scroll(-120);
+        Assert.AreEqual(0, font.SelectedIndex);
+
+        Assert.IsTrue(font.Focus());
+        Scroll(-120);
+        Assert.AreEqual(1, font.SelectedIndex);
+        Assert.AreEqual(font.Text, form.GetUpdatedOverlayStyle().FontFamilyName);
+        Scroll(120);
+        Assert.AreEqual(0, font.SelectedIndex);
+        Assert.AreEqual(string.Empty, form.GetUpdatedOverlayStyle().FontFamilyName);
+    }
+
+    private static void AssertToggleHotkeyEditor(ConfigForm form, Control page)
+    {
+        var editor = (Button)page.Controls.Find("ToggleHotkeyInput", true).Single();
+        Assert.AreEqual(0, editor.Controls.Count, "显示和录入应由同一个控件绘制。");
+        MethodInfo handleKey = editor.GetType().GetMethod("ProcessCmdKey", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        PropertyInfo recording = editor.GetType().GetProperty("IsRecording", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        bool IsRecording() => (bool)recording.GetValue(editor)!;
+        bool SendKey(Keys key) => (bool)handleKey.Invoke(editor, new object[] { new Message(), key })!;
+
+        Assert.IsTrue(editor.Focus());
+        Assert.IsFalse(IsRecording());
+        Assert.IsTrue(SendKey(Keys.Enter));
+        Assert.IsTrue(IsRecording());
+        Assert.IsTrue(SendKey(Keys.Q));
+        Assert.AreEqual("Ctrl+Shift+K", editor.Text);
+        Assert.IsTrue(IsRecording());
+        Assert.IsTrue(SendKey(Keys.Escape));
+        Assert.IsFalse(IsRecording());
+        Assert.AreEqual(DialogResult.None, form.DialogResult);
+
+        editor.PerformClick();
+        Assert.IsTrue(IsRecording());
+        Assert.IsTrue(SendKey(Keys.Control | Keys.Alt | Keys.Shift | Keys.F10));
+        Assert.IsFalse(IsRecording());
+        Assert.AreEqual("Ctrl+Alt+Shift+F10", editor.Text);
+        Assert.AreEqual(editor.Text, form.GetUpdatedToggleDisplayHotkey());
+
+        editor.PerformClick();
+        Assert.IsTrue(IsRecording());
+        Assert.IsTrue(((Control)form.CancelButton!).Focus());
+        Assert.IsFalse(IsRecording());
     }
 
     private static int FindPreviewBackgroundLeft(Panel preview, Color background)
@@ -302,26 +402,60 @@ public sealed class UiConstructionTests
         return null;
     }
 
-    private static void AssertTransparentRenderingContainsNoBlendedColor(OverlayForm overlayForm)
+    private static Size AssertLayeredOverlay(OverlayForm overlayForm, OverlayStyleSettings style)
     {
-        overlayForm.ShowTips("Ctrl+Alt+Y: 小写", new Rectangle(0, 0, 1920, 1080));
+        const string text = "Ctrl+Alt+Y: 小写";
+        var workingArea = new Rectangle(0, 0, 1920, 1080);
+        overlayForm.ApplyStyle(style);
+        overlayForm.ShowTips(text, workingArea);
         try
         {
-            using var bitmap = new Bitmap(overlayForm.ClientSize.Width, overlayForm.ClientSize.Height);
-            overlayForm.DrawToBitmap(bitmap, overlayForm.ClientRectangle);
-            int transparentColor = overlayForm.TransparencyKey.ToArgb();
-            int textColor = Color.White.ToArgb();
+            Assert.IsTrue(overlayForm.Visible, "逐像素透明提示未成功显示。");
+            using Font font = style.CreateFont();
+            using Graphics windowsGraphics = overlayForm.CreateGraphics();
+            OverlayTipLayout layout = OverlayTipLayout.Measure(windowsGraphics, font, text, style, workingArea.Width - style.Margin * 2);
+            Assert.AreEqual(layout.Size, overlayForm.ClientSize);
+            Rectangle frame = overlayForm.Bounds;
+            switch (style.Position)
+            {
+                case OverlayPosition.TopLeft:
+                    Assert.AreEqual(new Point(style.Margin, style.Margin), frame.Location);
+                    break;
+                case OverlayPosition.BottomLeft:
+                    Assert.AreEqual(style.Margin, frame.Left);
+                    Assert.AreEqual(workingArea.Bottom - style.Margin, frame.Bottom);
+                    break;
+                case OverlayPosition.TopRight:
+                    Assert.AreEqual(workingArea.Right - style.Margin, frame.Right);
+                    Assert.AreEqual(style.Margin, frame.Top);
+                    break;
+                case OverlayPosition.BottomRight:
+                    Assert.AreEqual(workingArea.Right - style.Margin, frame.Right);
+                    Assert.AreEqual(workingArea.Bottom - style.Margin, frame.Bottom);
+                    break;
+            }
+            using var bitmap = new Bitmap(layout.Size.Width, layout.Size.Height, PixelFormat.Format32bppPArgb);
+            layout.DrawSurface(bitmap, new SizeF(windowsGraphics.DpiX, windowsGraphics.DpiY), font, style);
+            bool containsAntialiasedPixel = false;
+            bool containsTransparentPixel = false;
 
             for (int y = 0; y < bitmap.Height; y++)
             {
                 for (int x = 0; x < bitmap.Width; x++)
                 {
-                    int pixel = bitmap.GetPixel(x, y).ToArgb();
-                    Assert.IsTrue(
-                        pixel == transparentColor || pixel == textColor,
-                        $"透明文字包含与色键混合的杂色像素：#{pixel & 0xFFFFFF:X6}");
+                    Color pixel = bitmap.GetPixel(x, y);
+                    containsTransparentPixel |= pixel.A == 0;
+                    containsAntialiasedPixel |= pixel.A is > 0 and < 255;
+                    if (style.TransparentBackground && pixel.A > 0)
+                    {
+                        Assert.IsTrue(pixel.R == pixel.G && pixel.G == pixel.B, "透明白字的边缘应没有偏色。");
+                    }
                 }
             }
+
+            Assert.IsTrue(containsTransparentPixel);
+            Assert.IsTrue(containsAntialiasedPixel, "图层应包含半透明的抗锯齿像素。");
+            return bitmap.Size;
         }
         finally
         {

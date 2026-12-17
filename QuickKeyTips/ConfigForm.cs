@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
@@ -17,10 +19,14 @@ public partial class ConfigForm : Form
     private static readonly Color SurfaceColor = Color.White;
 
     private readonly string configPath;
+    private readonly Func<QuickKeyTipsSettings, bool> commitSettings;
+    private QuickKeyTipsSettings savedSettings;
+    private static readonly string[] PositionNames = { "左上角", "左下角", "右上角", "右下角" };
     private Dictionary<string, string> updatedData;
     private HashSet<string> updatedDisabledProcesses;
     private string updatedToggleDisplayHotkey;
     private OverlayStyleSettings overlayStyle;
+    private Ui.Segmented overlayStyleTypeInput = null!;
     private Label statusLabel = null!;
     private Ui.Button saveButton = null!;
     private Ui.Tabs settingsTabs = null!;
@@ -29,12 +35,17 @@ public partial class ConfigForm : Form
     private Ui.Switch transparentBackgroundCheckBox = null!;
     private Ui.ColorPicker textColorButton = null!;
     private Ui.InputNumber fontSizeInput = null!;
+    private Ui.Select overlayFontInput = null!;
+    private readonly List<string> overlayFontNames = new();
     private Ui.InputNumber opacityInput = null!;
     private Ui.InputNumber maximumWidthInput = null!;
     private Ui.InputNumber marginInput = null!;
+    private Ui.Select overlayPositionInput = null!;
+    private Ui.Tag previewPositionTag = null!;
+    private Ui.Slider maximumWidthSlider = null!;
+    private Ui.Slider marginSlider = null!;
     private Ui.Slider opacitySlider = null!;
     private Panel overlayPreview = null!;
-    private Font? overlayPreviewFont;
     private bool updatingOverlayStyleControls;
 
     public ConfigForm(
@@ -43,18 +54,38 @@ public partial class ConfigForm : Form
         OverlayStyleSettings? overlayStyle = null,
         IEnumerable<string>? disabledProcesses = null,
         string? toggleDisplayHotkey = null)
+        : this(new QuickKeyTipsSettings
+        {
+            Shortcuts = data,
+            DisabledProcesses = new HashSet<string>(disabledProcesses ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase),
+            ToggleDisplayHotkey = toggleDisplayHotkey ?? QuickKeyTipsSettings.DefaultToggleDisplayHotkey,
+            OverlayStyle = overlayStyle ?? new OverlayStyleSettings()
+        }, configPath)
+    {
+    }
+
+    internal ConfigForm(QuickKeyTipsSettings settings, string configPath, Func<QuickKeyTipsSettings, bool>? commitSettings = null)
     {
         this.configPath = configPath;
-        updatedData = new Dictionary<string, string>(data, StringComparer.OrdinalIgnoreCase);
-        updatedDisabledProcesses = new HashSet<string>(
-            disabledProcesses ?? Array.Empty<string>(),
-            StringComparer.OrdinalIgnoreCase);
-        updatedToggleDisplayHotkey = GlobalHotkey.TryParse(toggleDisplayHotkey, out _)
-            ? toggleDisplayHotkey!.Trim()
+        savedSettings = settings.Clone();
+        savedSettings.ToggleDisplayHotkey = GlobalHotkey.TryParse(settings.ToggleDisplayHotkey, out _)
+            ? settings.ToggleDisplayHotkey.Trim()
             : QuickKeyTipsSettings.DefaultToggleDisplayHotkey;
-        this.overlayStyle = (overlayStyle ?? new OverlayStyleSettings()).Normalize();
+        savedSettings.OverlayStyle = settings.OverlayStyle.Normalize();
+        this.commitSettings = commitSettings ?? SaveToConfigPath;
+        QuickKeyTipsSettings draft = savedSettings.Clone();
+        updatedData = draft.Shortcuts;
+        updatedDisabledProcesses = draft.DisabledProcesses;
+        updatedToggleDisplayHotkey = draft.ToggleDisplayHotkey;
+        overlayStyle = draft.OverlayStyle;
         CreateControls();
         LoadApplications();
+    }
+
+    private bool SaveToConfigPath(QuickKeyTipsSettings settings)
+    {
+        ShortcutConfigManager.SaveSettingsToFile(configPath, settings);
+        return true;
     }
 
     private void CreateControls()
@@ -74,11 +105,13 @@ public partial class ConfigForm : Form
         header.BackColor = Color.White;
         var brand = CreateActionRow();
         brand.Padding = new Padding(0, 5, 0, 0);
-        var brandMark = new Ui.Avatar
+        Bitmap brandBitmap = AppIconProvider.ApplicationIcon.ToBitmap();
+        var brandMark = new PictureBox
         {
-            Text = "K", Radius = 8, BackColor = AccentColor, ForeColor = Color.White,
+            Image = brandBitmap, SizeMode = PictureBoxSizeMode.Zoom,
             Size = new Size(33, 33), Margin = new Padding(0, 2, 9, 0)
         };
+        brandMark.Disposed += (_, _) => brandBitmap.Dispose();
         Label brandLabel = CreateUiLabel("QuickKeyTips   /   配置中心", headingFont);
         brandLabel.Dock = DockStyle.None;
         brandLabel.Size = new Size(224, 36);
@@ -98,7 +131,7 @@ public partial class ConfigForm : Form
         };
         AddSettingsTab(CreateGlobalHotkeyPage());
         AddSettingsTab(CreateShortcutDisplayPage());
-        AddSettingsTab(CreatePage("快捷键样式", "自定义屏幕左下角提示的颜色、文字和位置。", CreateOverlayStylePanel()));
+        AddSettingsTab(CreatePage("快捷键样式", "自定义屏幕提示的文字、外观和位置。", CreateOverlayStylePanel()));
         rootLayout.Controls.Add(settingsTabs, 0, 1);
         rootLayout.Controls.Add(CreateFooter(), 0, 2);
         Controls.Add(rootLayout);
@@ -119,6 +152,7 @@ public partial class ConfigForm : Form
         };
         var fileMenu = new ToolStripMenuItem("文件(&F)");
         fileMenu.DropDownItems.Add("导入配置(&I)…", null, ImportConfig_Click);
+        fileMenu.DropDownItems.Add("导出配置(&E)…", null, ExportConfig_Click);
         fileMenu.DropDownItems.Add("打开配置目录(&O)", null, OpenConfigDirectory_Click);
         fileMenu.DropDownItems.Add(new ToolStripSeparator());
         fileMenu.DropDownItems.Add("保存并应用(&S)", null, SaveButton_Click);
@@ -147,6 +181,20 @@ public partial class ConfigForm : Form
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
+        overlayStyleTypeInput = new Ui.Segmented
+        {
+            Name = "OverlayStyleType",
+            Size = new Size(174, 34),
+            BackColor = PageColor,
+            BackActive = Color.White,
+            ForeActive = AccentColor,
+            Full = true,
+            Radius = 7
+        };
+        overlayStyleTypeInput.Items.Add(new Ui.SegmentedItem { Text = "紧凑样式" });
+        overlayStyleTypeInput.Items.Add(new Ui.SegmentedItem { Text = "键帽样式" });
+        overlayStyleTypeInput.SelectIndex = (int)overlayStyle.StyleType;
+        overlayStyleTypeInput.SelectIndexChanged += (_, _) => UpdateOverlayStyleFromControls();
         backgroundColorButton = CreateColorButton(overlayStyle.GetBackgroundColor());
         backgroundColorButton.Name = "OverlayBackgroundColor";
         transparentBackgroundCheckBox = new Ui.Switch
@@ -158,46 +206,40 @@ public partial class ConfigForm : Form
         };
         textColorButton = CreateColorButton(overlayStyle.GetTextColor());
         textColorButton.Name = "OverlayTextColor";
+        overlayFontInput = CreateOverlayFontInput();
         fontSizeInput = CreateNumberInput(8, 32, (decimal)overlayStyle.FontSize, 0.5M, 1);
         opacityInput = CreateNumberInput(30, 100, (decimal)(overlayStyle.Opacity * 100), 5, 0);
         maximumWidthInput = CreateNumberInput(280, 900, overlayStyle.MaximumWidth, 20, 0);
         marginInput = CreateNumberInput(0, 120, overlayStyle.Margin, 2, 0);
+        maximumWidthInput.Name = "OverlayMaximumWidth";
         marginInput.Name = "OverlayScreenMargin";
+        overlayPositionInput = new Ui.Select
+        {
+            Name = "OverlayPosition", Size = new Size(174, 36), Radius = 7, List = true, WheelModifyEnabled = false
+        };
+        foreach (string name in PositionNames)
+        {
+            overlayPositionInput.Items.Add(name);
+        }
+
+        overlayPositionInput.SelectedIndex = (int)overlayStyle.Position;
+        overlayPositionInput.SelectedIndexChanged += (_, _) => UpdateOverlayStyleFromControls();
         fontSizeInput.SuffixText = "pt";
         opacityInput.SuffixText = "%";
         maximumWidthInput.SuffixText = "px";
         marginInput.SuffixText = "px";
-        opacityInput.Width = 68;
-        opacitySlider = new Ui.Slider
-        {
-            Name = "OverlayOpacitySlider",
-            AccessibleName = "不透明度",
-            MinValue = 30,
-            MaxValue = 100,
-            Value = (int)Math.Round(opacityInput.Value),
-            Size = new Size(92, 34)
-        };
+        Control opacityControls = CreateSliderInput(opacityInput, "OverlayOpacitySlider", "不透明度", out opacitySlider);
+        Control widthControls = CreateSliderInput(maximumWidthInput, "OverlayMaximumWidthSlider", "最大宽度", out maximumWidthSlider);
+        Control marginControls = CreateSliderInput(marginInput, "OverlayScreenMarginSlider", "屏幕边距", out marginSlider);
 
         backgroundColorButton.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
         transparentBackgroundCheckBox.CheckedChanged += (_, _) => UpdateOverlayStyleFromControls();
         textColorButton.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
         fontSizeInput.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
+        overlayFontInput.SelectedIndexChanged += (_, _) => UpdateOverlayStyleFromControls();
         opacityInput.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
         maximumWidthInput.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
         marginInput.ValueChanged += (_, _) => UpdateOverlayStyleFromControls();
-        opacitySlider.ValueChanged += (_, _) =>
-        {
-            if (!updatingOverlayStyleControls)
-            {
-                opacityInput.Value = opacitySlider.Value;
-            }
-        };
-
-        var opacityControls = CreateActionRow();
-        opacityControls.Dock = DockStyle.None;
-        opacityControls.AutoSize = true;
-        opacityControls.Controls.Add(opacitySlider);
-        opacityControls.Controls.Add(opacityInput);
 
         var settingsCard = new Panel
         {
@@ -212,14 +254,17 @@ public partial class ConfigForm : Form
             ColumnCount = 1
         };
         settingsLayout.Controls.Add(CreateStyleSection("外观",
+            ("样式类型", overlayStyleTypeInput),
             ("透明背景", transparentBackgroundCheckBox),
             ("背景色", backgroundColorButton),
             ("文字色", textColorButton),
+            ("字体", overlayFontInput),
             ("字号", fontSizeInput),
             ("不透明度", opacityControls)));
         settingsLayout.Controls.Add(CreateStyleSection("大小与位置",
-            ("最大宽度", maximumWidthInput),
-            ("屏幕边距", marginInput)));
+            ("最大宽度", widthControls),
+            ("屏幕边距", marginControls),
+            ("位置", overlayPositionInput)));
         settingsCard.Controls.Add(settingsLayout);
 
         var previewCard = new TableLayoutPanel
@@ -242,10 +287,11 @@ public partial class ConfigForm : Form
         };
         overlayPreview.Paint += PaintOverlayPreview;
         overlayPreview.Resize += (_, _) => overlayPreview.Invalidate();
-        previewCard.Controls.Add(CreateTaggedHeading("实时预览", new Ui.Tag
+        previewPositionTag = new Ui.Tag
         {
-            Text = "屏幕左下角", Type = Ui.TTypeMini.Primary, BorderWidth = 0
-        }, 86, rightAligned: true), 0, 0);
+            Type = Ui.TTypeMini.Primary, BorderWidth = 0
+        };
+        previewCard.Controls.Add(CreateTaggedHeading("实时预览", previewPositionTag, 86, rightAligned: true), 0, 0);
         previewCard.Controls.Add(overlayPreview, 0, 1);
 
         layout.Controls.Add(CreateCard(settingsCard, new Padding(0, 0, 6, 0)), 0, 0);
@@ -376,31 +422,38 @@ public partial class ConfigForm : Form
 
     private void ApplyImportedSettings(QuickKeyTipsSettings imported)
     {
-        QuickKeyTipsSettings normalized = imported.Clone();
+        LoadEditableSettings(imported);
+        scannedHotkeys = Array.Empty<GlobalHotkeyScanItem>();
+        occupiedHotkeysTable.DataSource = Array.Empty<GlobalHotkeyScanItem>();
+        scanSourceTag.Visible = false;
+        hotkeyScanStatusLabel.Text = "配置已导入，请重新扫描占用情况";
+    }
+
+    private void LoadEditableSettings(QuickKeyTipsSettings source)
+    {
+        QuickKeyTipsSettings normalized = source.Clone();
         updatedData = normalized.Shortcuts;
         updatedDisabledProcesses = normalized.DisabledProcesses;
         updatedToggleDisplayHotkey = normalized.ToggleDisplayHotkey;
         overlayStyle = normalized.OverlayStyle.Normalize();
         LoadApplications();
-        toggleHotkeyBox.Text = updatedToggleDisplayHotkey.Replace("+", "  +  ", StringComparison.Ordinal);
-        RefreshToggleKeycaps();
-        scannedHotkeys = Array.Empty<GlobalHotkeyScanItem>();
-        occupiedHotkeysTable.DataSource = Array.Empty<GlobalHotkeyScanItem>();
-        scanSourceTag.Visible = false;
-        hotkeyScanStatusLabel.Text = "配置已导入，请重新扫描占用情况";
+        toggleHotkeyBox.Text = updatedToggleDisplayHotkey;
 
-        // 导入时批量重设控件，跳过中途触发的值变更事件。
+        // 批量重设控件时，避免中间状态回写覆盖完整设置。
         updatingOverlayStyleControls = true;
         try
         {
+            overlayStyleTypeInput.SelectIndex = (int)overlayStyle.StyleType;
             backgroundColorButton.Value = overlayStyle.GetBackgroundColor();
             textColorButton.Value = overlayStyle.GetTextColor();
             transparentBackgroundCheckBox.Checked = overlayStyle.TransparentBackground;
+            SelectOverlayFont(overlayStyle.FontFamilyName);
             fontSizeInput.Value = (decimal)overlayStyle.FontSize;
             opacityInput.Value = (decimal)(overlayStyle.Opacity * 100);
-            opacitySlider.Value = (int)Math.Round(opacityInput.Value);
             maximumWidthInput.Value = overlayStyle.MaximumWidth;
             marginInput.Value = overlayStyle.Margin;
+            overlayPositionInput.SelectedIndex = (int)overlayStyle.Position;
+            SyncStyleSliders();
         }
         finally
         {
@@ -410,12 +463,46 @@ public partial class ConfigForm : Form
         UpdateOverlayPreview();
     }
 
+    private void ExportConfig_Click(object? sender, EventArgs e)
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Title = "导出已保存的配置",
+            Filter = "JSON 配置文件 (*.json)|*.json",
+            DefaultExt = "json",
+            FileName = "QuickKeyTips-settings.json",
+            OverwritePrompt = true
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        try
+        {
+            if (string.Equals(Path.GetFullPath(dialog.FileName), Path.GetFullPath(configPath), StringComparison.OrdinalIgnoreCase))
+            {
+                statusLabel.Text = "请选择其他导出路径。";
+                return;
+            }
+
+            ExportSavedSettings(dialog.FileName);
+            statusLabel.Text = "已导出上次保存的配置。";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, $"无法导出配置：{ex.Message}", "导出失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    internal void ExportSavedSettings(string path) => ShortcutConfigManager.SaveSettingsToFile(path, savedSettings);
+
     private void About_Click(object? sender, EventArgs e)
     {
         Version? version = typeof(ConfigForm).Assembly.GetName().Version;
         MessageBox.Show(
             $"QuickKeyTips {version?.ToString(3) ?? ""}\n\n" +
-            "在活动应用左下角显示快捷键提示。\n" +
+            "在活动应用所在显示器的指定角落显示快捷键提示。\n" +
             "支持全局启停、进程级开关、样式配置和系统热键占用扫描。",
             "关于 QuickKeyTips",
             MessageBoxButtons.OK,
@@ -484,6 +571,64 @@ public partial class ConfigForm : Form
         };
     }
 
+    private Ui.Select CreateOverlayFontInput()
+    {
+        var selector = new Ui.Select
+        {
+            Name = "OverlayFontFamily",
+            AccessibleDescription = "下拉列表关闭且字体框获得焦点时，可用滚轮切换字体。",
+            Size = new Size(174, 36),
+            Radius = 7,
+            List = true,
+            ListAutoWidth = true,
+            MaxCount = 10,
+            WheelModifyEnabled = false
+        };
+        void UpdateWheelBehavior() => selector.WheelModifyEnabled = selector.Focused && !selector.ExpandDrop;
+        selector.GotFocus += (_, _) => UpdateWheelBehavior();
+        selector.LostFocus += (_, _) => UpdateWheelBehavior();
+        selector.ExpandDropChanged += (_, _) => UpdateWheelBehavior();
+        selector.Items.Add("系统默认");
+        overlayFontNames.Add(string.Empty);
+        using var installed = new InstalledFontCollection();
+        var families = new List<string>();
+        foreach (FontFamily family in installed.Families)
+        {
+            using (family)
+            {
+                if (family.IsStyleAvailable(FontStyle.Regular) && !family.Name.StartsWith('@'))
+                {
+                    families.Add(family.Name);
+                }
+            }
+        }
+
+        families.Sort(StringComparer.CurrentCultureIgnoreCase);
+        foreach (string family in families)
+        {
+            overlayFontNames.Add(family);
+            selector.Items.Add(family);
+        }
+
+        SelectOverlayFont(selector, overlayStyle.FontFamilyName);
+        return selector;
+    }
+
+    private void SelectOverlayFont(string fontName) => SelectOverlayFont(overlayFontInput, fontName);
+
+    private void SelectOverlayFont(Ui.Select selector, string fontName)
+    {
+        int index = overlayFontNames.FindIndex(name => string.Equals(name, fontName, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
+        {
+            index = overlayFontNames.Count;
+            overlayFontNames.Add(fontName);
+            selector.Items.Add(fontName);
+        }
+
+        selector.SelectedIndex = index;
+    }
+
     private static Ui.InputNumber CreateNumberInput(
         decimal minimum,
         decimal maximum,
@@ -511,18 +656,21 @@ public partial class ConfigForm : Form
             return;
         }
 
+        overlayStyle.StyleType = overlayStyleTypeInput.SelectIndex == 1 ? OverlayStyleType.Keycaps : OverlayStyleType.Compact;
         overlayStyle.TransparentBackground = transparentBackgroundCheckBox.Checked;
         overlayStyle.BackgroundColor = OverlayStyleSettings.ToHex(backgroundColorButton.Value);
         overlayStyle.TextColor = OverlayStyleSettings.ToHex(textColorButton.Value);
+        overlayStyle.FontFamilyName = overlayFontInput.SelectedIndex >= 0 ? overlayFontNames[overlayFontInput.SelectedIndex] : string.Empty;
         overlayStyle.FontSize = (float)fontSizeInput.Value;
         overlayStyle.Opacity = (double)opacityInput.Value / 100;
         overlayStyle.MaximumWidth = (int)maximumWidthInput.Value;
         overlayStyle.Margin = (int)marginInput.Value;
+        overlayStyle.Position = (OverlayPosition)overlayPositionInput.SelectedIndex;
         overlayStyle = overlayStyle.Normalize();
         updatingOverlayStyleControls = true;
         try
         {
-            opacitySlider.Value = (int)Math.Round(opacityInput.Value);
+            SyncStyleSliders();
         }
         finally
         {
@@ -532,22 +680,54 @@ public partial class ConfigForm : Form
         UpdateOverlayPreview();
     }
 
+    private Control CreateSliderInput(Ui.InputNumber input, string name, string label, out Ui.Slider slider)
+    {
+        var range = new Ui.Slider
+        {
+            Name = name,
+            AccessibleName = label,
+            MinValue = (int)(input.Minimum ?? 0),
+            MaxValue = (int)(input.Maximum ?? 100),
+            Value = (int)Math.Round(input.Value),
+            Size = new Size(92, 34)
+        };
+        range.ValueChanged += (_, _) =>
+        {
+            if (!updatingOverlayStyleControls)
+            {
+                input.Value = range.Value;
+            }
+        };
+
+        input.Width = 74;
+        input.AccessibleName = label;
+        var controls = CreateActionRow();
+        controls.Dock = DockStyle.None;
+        controls.AutoSize = true;
+        controls.Controls.Add(range);
+        controls.Controls.Add(input);
+        slider = range;
+        return controls;
+    }
+
+    private void SyncStyleSliders()
+    {
+        opacitySlider.Value = (int)Math.Round(opacityInput.Value);
+        maximumWidthSlider.Value = (int)maximumWidthInput.Value;
+        marginSlider.Value = (int)marginInput.Value;
+    }
+
     private void UpdateOverlayPreview()
     {
         backgroundColorButton.Enabled = !overlayStyle.TransparentBackground;
-        if (overlayPreviewFont?.SizeInPoints != overlayStyle.FontSize)
-        {
-            overlayPreviewFont?.Dispose();
-            overlayPreviewFont = new Font(Control.DefaultFont.FontFamily, overlayStyle.FontSize);
-        }
-
+        previewPositionTag.Text = $"屏幕{PositionNames[(int)overlayStyle.Position]}";
         overlayPreview.Invalidate();
     }
 
     private void PaintOverlayPreview(object? sender, PaintEventArgs e)
     {
         Rectangle desktop = overlayPreview.ClientRectangle;
-        if (desktop.Width < 40 || desktop.Height < 40 || overlayPreviewFont is null)
+        if (desktop.Width < 40 || desktop.Height < 40)
         {
             return;
         }
@@ -559,7 +739,7 @@ public partial class ConfigForm : Form
         using var desktopBrush = new LinearGradientBrush(desktop,
             Color.FromArgb(202, 225, 251), desktopBottom, LinearGradientMode.Vertical);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using (GraphicsPath desktopShape = RoundedPreviewRectangle(desktop, ScaleLogicalPixels(10)))
+        using (GraphicsPath desktopShape = OverlayTipLayout.CreateRoundedRectangle(desktop, ScaleLogicalPixels(10)))
         {
             graphics.FillPath(desktopBrush, desktopShape);
             GraphicsState backdrop = graphics.Save();
@@ -580,8 +760,8 @@ public partial class ConfigForm : Form
         Rectangle shadow = appWindow;
         shadow.Offset(ScaleLogicalPixels(5), ScaleLogicalPixels(6));
         using var shadowBrush = new SolidBrush(Color.FromArgb(45, 29, 62, 110));
-        using GraphicsPath shadowShape = RoundedPreviewRectangle(shadow, ScaleLogicalPixels(8));
-        using GraphicsPath windowShape = RoundedPreviewRectangle(appWindow, ScaleLogicalPixels(8));
+        using GraphicsPath shadowShape = OverlayTipLayout.CreateRoundedRectangle(shadow, ScaleLogicalPixels(8));
+        using GraphicsPath windowShape = OverlayTipLayout.CreateRoundedRectangle(appWindow, ScaleLogicalPixels(8));
         graphics.FillPath(shadowBrush, shadowShape);
         graphics.FillPath(windowBrush, windowShape);
         var titleBar = new Rectangle(appWindow.X, appWindow.Y, appWindow.Width, titleHeight);
@@ -606,90 +786,31 @@ public partial class ConfigForm : Form
                 lineWidth, ScaleLogicalPixels(3));
         }
 
-        // 缩放屏幕尺寸参数，保持提示锚定在预览工作区的左下角。
+
+        // 预览缩放整个工作区与提示，应用与桌面相同的不透明度合成。
         float scale = Math.Min(1F, Math.Min(desktop.Width / 760F, desktop.Height / 410F));
         int inset = ScaleLogicalPixels(8) + (int)Math.Round(overlayStyle.Margin * scale);
-        int padding = ScaleLogicalPixels(10);
-        int innerWidth = Math.Min((int)(overlayStyle.MaximumWidth * scale), desktop.Width - 2 * (inset + padding));
-        int innerHeight = desktop.Height - 2 * (inset + padding);
-        if (innerWidth < 1 || innerHeight < 1)
+        int availableWidth = desktop.Width - inset * 2;
+        if (availableWidth < 1)
         {
             return;
         }
 
-        string[][] combinations = { new[] { "Ctrl", "S" }, new[] { "Ctrl", "O" }, new[] { "Ctrl", "Shift", "S" } };
-        string[] descriptions = { "保存", "打开文件", "另存为" };
-        int gap = ScaleLogicalPixels(4);
-        int keyPadding = ScaleLogicalPixels(6);
-        int keyHeight = (int)Math.Ceiling(overlayPreviewFont.GetHeight(graphics)) + ScaleLogicalPixels(6);
-        int rowHeight = keyHeight + ScaleLogicalPixels(5);
-        if (rowHeight * combinations.Length > innerHeight)
+        using Font font = overlayStyle.CreateFont(scale);
+        const string sample = "Ctrl+S: 保存\nCtrl+O: 打开文件\nCtrl+Shift+S: 另存为";
+        OverlayTipLayout layout = OverlayTipLayout.Measure(graphics, font, sample, overlayStyle, availableWidth, scale);
+        if (layout.Size.Height > desktop.Height - inset * 2)
         {
             return;
         }
 
-        int KeyWidth(string key) => (int)Math.Ceiling(graphics.MeasureString(key, overlayPreviewFont).Width) + keyPadding * 2;
-        int keyColumn = combinations[^1].Sum(key => KeyWidth(key) + gap) + ScaleLogicalPixels(10);
-        int descriptionWidth = (int)Math.Ceiling(graphics.MeasureString("打开文件", overlayPreviewFont).Width);
-        bool showKeycaps = keyColumn + descriptionWidth <= innerWidth;
-        const string plainSample = "Ctrl+S   保存\nCtrl+O   打开文件\nCtrl+Shift+S   另存为";
-        int textWidth = showKeycaps ? keyColumn + descriptionWidth : innerWidth;
-        int textHeight = showKeycaps ? rowHeight * combinations.Length - gap :
-            Math.Min(innerHeight, (int)Math.Ceiling(graphics.MeasureString(plainSample, overlayPreviewFont, innerWidth).Height));
-        var tooltip = new Rectangle(inset, desktop.Bottom - inset - textHeight - 2 * padding, textWidth + 2 * padding, textHeight + 2 * padding);
-        int alpha = (int)Math.Round(overlayStyle.Opacity * 255);
-        if (!overlayStyle.TransparentBackground)
-        {
-            using var backgroundBrush = new SolidBrush(Color.FromArgb(alpha, overlayStyle.GetBackgroundColor()));
-            using GraphicsPath tooltipShape = RoundedPreviewRectangle(tooltip, ScaleLogicalPixels(8));
-            graphics.FillPath(backgroundBrush, tooltipShape);
-        }
+        using var surface = new Bitmap(layout.Size.Width, layout.Size.Height, PixelFormat.Format32bppPArgb);
+        layout.DrawSurface(surface, new SizeF(graphics.DpiX, graphics.DpiY), font, overlayStyle);
 
-        tooltip.Inflate(-padding, -padding);
-        using var textBrush = new SolidBrush(Color.FromArgb(alpha, textColor));
-        if (!showKeycaps)
-        {
-            graphics.DrawString(plainSample, overlayPreviewFont, textBrush, tooltip);
-            return;
-        }
-
-        using var keyFill = new SolidBrush(Color.FromArgb(alpha / 8, textColor));
-        using var keyBorder = new Pen(Color.FromArgb(alpha / 3, textColor));
-        using var centered = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        using var inline = new StringFormat { LineAlignment = StringAlignment.Center };
-        for (int row = 0; row < combinations.Length; row++)
-        {
-            int x = tooltip.X;
-            int y = tooltip.Y + row * rowHeight;
-            foreach (string key in combinations[row])
-            {
-                var cap = new Rectangle(x, y, KeyWidth(key), keyHeight);
-                using GraphicsPath capShape = RoundedPreviewRectangle(cap, ScaleLogicalPixels(4));
-                if (!overlayStyle.TransparentBackground)
-                {
-                    graphics.FillPath(keyFill, capShape);
-                }
-
-                graphics.DrawPath(keyBorder, capShape);
-                graphics.DrawString(key, overlayPreviewFont, textBrush, cap, centered);
-                x = cap.Right + gap;
-            }
-
-            var action = new Rectangle(tooltip.X + keyColumn, y, descriptionWidth + gap, keyHeight);
-            graphics.DrawString(descriptions[row], overlayPreviewFont, textBrush, action, inline);
-        }
-    }
-
-    private static GraphicsPath RoundedPreviewRectangle(Rectangle bounds, int radius)
-    {
-        int diameter = Math.Max(1, Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height)));
-        var shape = new GraphicsPath();
-        shape.AddArc(bounds.Left, bounds.Top, diameter, diameter, 180, 90);
-        shape.AddArc(bounds.Right - diameter, bounds.Top, diameter, diameter, 270, 90);
-        shape.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
-        shape.AddArc(bounds.Left, bounds.Bottom - diameter, diameter, diameter, 90, 90);
-        shape.CloseFigure();
-        return shape;
+        var target = new Rectangle(overlayStyle.GetLocation(desktop, layout.Size, inset), layout.Size);
+        using var alpha = new ImageAttributes();
+        alpha.SetColorMatrix(new ColorMatrix { Matrix33 = (float)overlayStyle.Opacity });
+        graphics.DrawImage(surface, target, 0, 0, surface.Width, surface.Height, GraphicsUnit.Pixel, alpha);
     }
 
     private int ScaleLogicalPixels(int pixels) => (int)Math.Round(pixels * DeviceDpi / 96F);
@@ -702,7 +823,7 @@ public partial class ConfigForm : Form
         statusLabel = CreateUiLabel(string.Empty, color: SecondaryColor);
         var actions = CreateActionRow(rightAligned: true);
         Ui.Button cancel = CreateAction("取消", 78);
-        cancel.DialogResult = DialogResult.Cancel;
+        cancel.Click += RestoreSavedSettings_Click;
         saveButton = CreateAction("保存并应用", 120, primary: true);
         saveButton.Click += SaveButton_Click;
         actions.Controls.Add(saveButton);
@@ -710,6 +831,7 @@ public partial class ConfigForm : Form
         layout.Controls.Add(statusLabel, 0, 0);
         layout.Controls.Add(actions, 1, 0);
         CancelButton = cancel;
+        cancel.DialogResult = DialogResult.None;
         return layout;
     }
 
@@ -722,10 +844,41 @@ public partial class ConfigForm : Form
             return;
         }
 
+        var candidate = new QuickKeyTipsSettings
+        {
+            Shortcuts = data,
+            DisabledProcesses = disabled,
+            ToggleDisplayHotkey = updatedToggleDisplayHotkey,
+            OverlayStyle = GetUpdatedOverlayStyle()
+        };
+        try
+        {
+            if (!commitSettings(candidate))
+            {
+                settingsTabs.SelectedIndex = 0;
+                MessageBox.Show(this, $"无法注册 {candidate.ToggleDisplayHotkey}。请选择其他组合后重试。",
+                    "全局热键不可用", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, $"配置保存失败：{ex.Message}\n\n编辑内容已保留。",
+                "保存失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        savedSettings = candidate.Clone();
         updatedData = data;
         updatedDisabledProcesses = disabled;
-        DialogResult = DialogResult.OK;
-        Close();
+        statusLabel.Text = "配置已保存并应用。";
+    }
+
+    private void RestoreSavedSettings_Click(object? sender, EventArgs e)
+    {
+        LoadEditableSettings(savedSettings);
+        occupiedHotkeysTable.DataSource = scannedHotkeys.ToArray();
+        statusLabel.Text = "已恢复上次保存的配置。";
     }
 
     private void OpenConfigDirectory_Click(object? sender, EventArgs e)
@@ -768,7 +921,6 @@ public partial class ConfigForm : Form
         if (disposing)
         {
             base.Dispose(true);
-            overlayPreviewFont?.Dispose();
             foreach (Bitmap icon in pageIcons)
             {
                 icon.Dispose();

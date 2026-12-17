@@ -1,8 +1,11 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Threading;
+using System.Windows.Forms;
 
 namespace QuickKeyTips.Tests;
 
@@ -36,6 +39,8 @@ public sealed class MainFormConfigurationTests
             manager.Save(new QuickKeyTipsSettings { ToggleDisplayHotkey = original });
             using var mainForm = new MainForm(manager);
             AssertHotkeyRegistered(original);
+            FieldInfo activeHotkey = typeof(MainForm).GetField("registeredHotkeyId", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            int originalId = (int)activeHotkey.GetValue(mainForm)!;
 
             var candidate = new QuickKeyTipsSettings { ToggleDisplayHotkey = replacement };
             Assert.IsTrue(GlobalHotkey.Register(IntPtr.Zero, ProbeId, replacement));
@@ -54,7 +59,84 @@ public sealed class MainFormConfigurationTests
             Assert.AreEqual(replacement, manager.LoadSettings().ToggleDisplayHotkey);
             AssertHotkeyRegistered(replacement);
             AssertHotkeyAvailable(original);
+            int replacementId = (int)activeHotkey.GetValue(mainForm)!;
+            var toggle = (ToolStripMenuItem)typeof(MainForm).GetField(
+                "displayToggleMenuItem", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(mainForm)!;
+            MethodInfo dispatch = typeof(MainForm).GetMethod("WndProc", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            void SendHotkey(int id) => dispatch.Invoke(mainForm,
+                new object[] { Message.Create(mainForm.Handle, 0x0312, (IntPtr)id, IntPtr.Zero) });
+            Assert.IsTrue(toggle.Checked);
+            SendHotkey(originalId);
+            Assert.IsTrue(toggle.Checked);
+            SendHotkey(replacementId);
+            Assert.IsFalse(toggle.Checked);
+            SendHotkey(replacementId);
+            Assert.IsTrue(toggle.Checked);
         });
+    }
+
+    [TestMethod]
+    public void SettingsWindow_SaveAndCancelStayOpen_ExportUsesLastSavedSettings()
+    {
+        WithTemporaryConfiguration(manager =>
+        {
+            var original = new QuickKeyTipsSettings();
+            manager.Save(original);
+            using var main = new MainForm(manager);
+            using var editor = new ConfigForm(original, manager.ConfigPath, candidate => main.TryApplySettings(candidate, save: true));
+            editor.ShowInTaskbar = false;
+            editor.Opacity = 0;
+            ExceptionDispatchInfo? failure = null;
+            editor.Shown += (_, _) =>
+            {
+                try
+                {
+                    AssertSaveAndCancelStayOpen(editor, manager);
+                }
+                catch (Exception ex)
+                {
+                    failure = ExceptionDispatchInfo.Capture(ex);
+                }
+                finally
+                {
+                    editor.Close();
+                }
+            };
+            editor.ShowDialog();
+            failure?.Throw();
+        });
+    }
+
+    private static void AssertSaveAndCancelStayOpen(ConfigForm editor, ShortcutConfigManager manager)
+    {
+        var tabs = editor.Controls.OfType<TableLayoutPanel>().Single().Controls.OfType<AntdUI.Tabs>().Single();
+        tabs.SelectTab(2);
+        Application.DoEvents();
+        var margin = (AntdUI.Slider)tabs.SelectedTab!.Controls.Find("OverlayScreenMarginSlider", true).Single();
+        var position = (AntdUI.Select)tabs.SelectedTab.Controls.Find("OverlayPosition", true).Single();
+
+        margin.Value = 52;
+        position.SelectedIndex = (int)OverlayPosition.TopRight;
+        editor.AcceptButton!.PerformClick();
+        Assert.IsTrue(editor.Visible);
+        Assert.AreEqual(DialogResult.None, editor.DialogResult);
+        Assert.AreEqual(52, manager.LoadSettings().OverlayStyle.Margin);
+        Assert.AreEqual(OverlayPosition.TopRight, manager.LoadSettings().OverlayStyle.Position);
+
+        margin.Value = 95;
+        position.SelectedIndex = (int)OverlayPosition.BottomRight;
+        string export = Path.Combine(manager.ConfigDirectory, "export.json");
+        editor.ExportSavedSettings(export);
+        QuickKeyTipsSettings backup = ShortcutConfigManager.LoadSettingsFromFile(export);
+        Assert.AreEqual(52, backup.OverlayStyle.Margin);
+        Assert.AreEqual(OverlayPosition.TopRight, backup.OverlayStyle.Position);
+
+        editor.CancelButton!.PerformClick();
+        Assert.IsTrue(editor.Visible);
+        Assert.AreEqual(DialogResult.None, editor.DialogResult);
+        Assert.AreEqual(52, margin.Value);
+        Assert.AreEqual((int)OverlayPosition.TopRight, position.SelectedIndex);
+        Assert.AreEqual(OverlayPosition.TopRight, manager.LoadSettings().OverlayStyle.Position);
     }
 
     [TestMethod]

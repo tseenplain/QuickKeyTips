@@ -9,15 +9,10 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationIcon>Resources\quickkeytips-v2.ico</ApplicationIcon>
     <AssemblyName>QuickKeyTips</AssemblyName>
     <RootNamespace>QuickKeyTips</RootNamespace>
   </PropertyGroup>
-
-  <ItemGroup>
-    <!-- 如果你有 app.ico，取消注释下面一行 -->
-    <Content Include="app.ico" />
-  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="QuickKeyTips.Tests" />

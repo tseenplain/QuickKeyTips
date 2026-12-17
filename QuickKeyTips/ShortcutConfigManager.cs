@@ -119,15 +119,21 @@ public sealed class ShortcutConfigManager
     /// <summary>使用同目录临时文件保存，避免写入中断留下半个 JSON 文件。</summary>
     public void Save(QuickKeyTipsSettings settings)
     {
-        Directory.CreateDirectory(ConfigDirectory);
+        SaveSettingsToFile(ConfigPath, settings);
+    }
+
+    internal static void SaveSettingsToFile(string path, QuickKeyTipsSettings settings)
+    {
+        path = Path.GetFullPath(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         QuickKeyTipsSettings normalized = Normalize(settings);
         string json = JsonSerializer.Serialize(normalized, SerializerOptions);
-        string temporaryPath = $"{ConfigPath}.{Guid.NewGuid():N}.tmp";
+        string temporaryPath = $"{path}.{Guid.NewGuid():N}.tmp";
 
         try
         {
             File.WriteAllText(temporaryPath, json, new UTF8Encoding(false));
-            File.Move(temporaryPath, ConfigPath, true);
+            File.Move(temporaryPath, path, true);
         }
         finally
         {

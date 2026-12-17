@@ -143,7 +143,7 @@ public partial class MainForm : Form
             return;
         }
 
-        if (string.Equals(lastProcessName, activeWindow.ProcessName, StringComparison.OrdinalIgnoreCase) &&
+        if (overlay.Visible && string.Equals(lastProcessName, activeWindow.ProcessName, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(lastTips, tips, StringComparison.Ordinal) &&
             lastWorkingArea == activeWindow.WorkingArea)
         {
@@ -186,72 +186,31 @@ public partial class MainForm : Form
             return;
         }
 
-        openConfigForm = null;
-        QuickKeyTipsSettings workingSettings = settings.Clone();
-        while (true)
+        using var configForm = new ConfigForm(settings, configManager.ConfigPath, SaveSettingsFromEditor);
+        openConfigForm = configForm;
+        try
         {
-            using var configForm = new ConfigForm(
-                workingSettings.Shortcuts,
-                configManager.ConfigPath,
-                workingSettings.OverlayStyle,
-                workingSettings.DisabledProcesses,
-                workingSettings.ToggleDisplayHotkey);
-            openConfigForm = configForm;
-            DialogResult dialogResult;
-            try
-            {
-                dialogResult = configForm.ShowDialog();
-            }
-            finally
-            {
-                if (ReferenceEquals(openConfigForm, configForm))
-                {
-                    openConfigForm = null;
-                }
-            }
-
-            if (dialogResult != DialogResult.OK)
-            {
-                return;
-            }
-
-            workingSettings = new QuickKeyTipsSettings
-            {
-                Shortcuts = configForm.GetUpdatedData(),
-                DisabledProcesses = configForm.GetUpdatedDisabledProcesses(),
-                ToggleDisplayHotkey = configForm.GetUpdatedToggleDisplayHotkey(),
-                OverlayStyle = configForm.GetUpdatedOverlayStyle()
-            };
-            try
-            {
-                if (!TryApplySettings(workingSettings, save: true))
-                {
-                    MessageBox.Show(
-                        $"无法注册 {workingSettings.ToggleDisplayHotkey}。请选择其他组合后重试，编辑内容已保留。",
-                        "全局热键不可用",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
-                    continue;
-                }
-
-                notifyIcon.ShowBalloonTip(
-                    1800,
-                    "QuickKeyTips",
-                    registeredHotkeyId.HasValue
-                        ? $"已保存 {settings.Shortcuts.Count} 条配置；全局开关为 {settings.ToggleDisplayHotkey}。"
-                        : $"配置已保存。{settings.ToggleDisplayHotkey} 不可用，可通过托盘菜单启停提示。",
-                    registeredHotkeyId.HasValue ? ToolTipIcon.Info : ToolTipIcon.Warning);
-                return;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                MessageBox.Show(
-                    $"配置保存失败：{ex.Message}\n\n编辑内容已保留，请修正问题后重试。",
-                    "保存失败",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-            }
+            configForm.ShowDialog();
         }
+        finally
+        {
+            openConfigForm = null;
+        }
+    }
+
+    private bool SaveSettingsFromEditor(QuickKeyTipsSettings candidate)
+    {
+        if (!TryApplySettings(candidate, save: true))
+        {
+            return false;
+        }
+
+        bool registered = registeredHotkeyId.HasValue;
+        notifyIcon.ShowBalloonTip(1800, "QuickKeyTips", registered
+            ? $"已保存 {settings.Shortcuts.Count} 条配置，全局开关为 {settings.ToggleDisplayHotkey}。"
+            : $"配置已保存。{settings.ToggleDisplayHotkey} 不可用，可通过托盘菜单启停提示。",
+            registered ? ToolTipIcon.Info : ToolTipIcon.Warning);
+        return true;
     }
 
     private void ReloadConfig_Click(object? sender, EventArgs e)

@@ -86,12 +86,15 @@ public sealed class ShortcutConfigManagerTests
             ToggleDisplayHotkey = "Ctrl+Shift+K",
             OverlayStyle = new OverlayStyleSettings
             {
+                StyleType = OverlayStyleType.Keycaps,
                 BackgroundColor = "#123456",
                 TransparentBackground = true,
                 TextColor = "#FEDCBA",
+                FontFamilyName = "  Consolas  ",
                 FontSize = 12.5F,
                 Opacity = 0.8,
                 MaximumWidth = 640,
+                Position = OverlayPosition.TopRight,
                 Margin = 24
             }
         };
@@ -102,12 +105,15 @@ public sealed class ShortcutConfigManagerTests
         Assert.AreEqual("Ctrl+Shift+S", result.Shortcuts["EDITOR.EXE"]);
         Assert.IsTrue(result.DisabledProcesses.Contains("EDITOR.EXE"));
         Assert.AreEqual("Ctrl+Shift+K", result.ToggleDisplayHotkey);
+        Assert.AreEqual(OverlayStyleType.Keycaps, result.OverlayStyle.StyleType);
         Assert.AreEqual("#123456", result.OverlayStyle.BackgroundColor);
         Assert.IsTrue(result.OverlayStyle.TransparentBackground);
         Assert.AreEqual("#FEDCBA", result.OverlayStyle.TextColor);
+        Assert.AreEqual("Consolas", result.OverlayStyle.FontFamilyName);
         Assert.AreEqual(12.5F, result.OverlayStyle.FontSize);
         Assert.AreEqual(0.8, result.OverlayStyle.Opacity);
         Assert.AreEqual(640, result.OverlayStyle.MaximumWidth);
+        Assert.AreEqual(OverlayPosition.TopRight, result.OverlayStyle.Position);
         Assert.AreEqual(24, result.OverlayStyle.Margin);
     }
 
@@ -120,6 +126,9 @@ public sealed class ShortcutConfigManagerTests
         QuickKeyTipsSettings result = manager.LoadSettings();
 
         Assert.AreEqual("Alt+L", result.Shortcuts["LEGACY.EXE"]);
+        Assert.AreEqual(OverlayStyleType.Compact, result.OverlayStyle.StyleType);
+        Assert.AreEqual(OverlayPosition.BottomLeft, result.OverlayStyle.Position);
+        Assert.AreEqual(string.Empty, result.OverlayStyle.FontFamilyName);
         Assert.AreEqual(OverlayStyleSettings.DefaultBackgroundColor, result.OverlayStyle.BackgroundColor);
         Assert.AreEqual(OverlayStyleSettings.DefaultTextColor, result.OverlayStyle.TextColor);
         Assert.IsFalse(result.OverlayStyle.TransparentBackground);

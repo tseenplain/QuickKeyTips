@@ -9,7 +9,7 @@ namespace QuickKeyTips;
 
 public partial class ConfigForm
 {
-    private ShortcutCaptureBox toggleHotkeyBox = null!;
+    private HotkeyCaptureButton toggleHotkeyBox = null!;
     private Ui.Table occupiedHotkeysTable = null!;
     private Label hotkeyScanStatusLabel = null!;
     private Ui.Button hotkeyScanButton = null!;
@@ -17,7 +17,6 @@ public partial class ConfigForm
     private Label driverStatusLabel = null!;
     private Ui.Tag driverStateTag = null!;
     private Ui.Tag scanSourceTag = null!;
-    private FlowLayoutPanel toggleKeycaps = null!;
     private IReadOnlyList<GlobalHotkeyScanItem> scannedHotkeys = Array.Empty<GlobalHotkeyScanItem>();
 
     private Ui.TabPage CreateGlobalHotkeyPage()
@@ -37,63 +36,19 @@ public partial class ConfigForm
         var layout = CreateRows(23, 23, -1);
         layout.Controls.Add(CreateUiLabel("提示开关热键", headingFont), 0, 0);
         layout.Controls.Add(CreateUiLabel("点击录入框，再按下要绑定的组合键。", color: SecondaryColor), 0, 1);
-        toggleHotkeyBox = new ShortcutCaptureBox
+        toggleHotkeyBox = new HotkeyCaptureButton(CaptureToggleHotkey)
         {
             AccessibleName = "提示开关热键",
             Name = "ToggleHotkeyInput",
-            Text = updatedToggleDisplayHotkey.Replace("+", "  +  ", StringComparison.Ordinal),
-            Dock = DockStyle.Fill,
-            TextAlign = HorizontalAlignment.Center,
-            BorderStyle = BorderStyle.None,
-            BackColor = Color.White,
-            ForeColor = InkColor,
-            ReadOnly = true,
-            ShortcutsEnabled = false,
-            CaptureKey = CaptureToggleHotkey
-        };
-        var outline = new Ui.Panel
-        {
+            Text = updatedToggleDisplayHotkey,
             Dock = DockStyle.Left,
-            Width = 180,
+            Width = 218,
             Margin = Padding.Empty,
-            Padding = new Padding(8, 7, 8, 2),
-            Back = Color.White,
             BackColor = Color.White,
-            BorderColor = AccentColor,
-            BorderWidth = 1,
-            Radius = 7
+            ForeColor = InkColor
         };
-        toggleKeycaps = CreateActionRow();
-        toggleKeycaps.BackColor = Color.White;
-        toggleKeycaps.Click += (_, _) => toggleHotkeyBox.Focus();
-        toggleHotkeyBox.Enter += (_, _) => toggleHotkeyBox.BringToFront();
-        toggleHotkeyBox.Leave += (_, _) => toggleKeycaps.BringToFront();
-        outline.Controls.Add(toggleHotkeyBox);
-        outline.Controls.Add(toggleKeycaps);
-        toggleKeycaps.BringToFront();
-        RefreshToggleKeycaps();
-        layout.Controls.Add(outline, 0, 2);
+        layout.Controls.Add(toggleHotkeyBox, 0, 2);
         return layout;
-    }
-
-    private void RefreshToggleKeycaps()
-    {
-        foreach (Control cap in toggleKeycaps.Controls.Cast<Control>().ToArray())
-        {
-            cap.Dispose();
-        }
-
-        foreach (string key in updatedToggleDisplayHotkey.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-        {
-            var cap = new Ui.Tag
-            {
-                Text = key, Radius = 4, BorderWidth = 1, Height = 22,
-                Width = TextRenderer.MeasureText(key, Font).Width + 8,
-                Margin = new Padding(0, 0, 3, 0), Cursor = Cursors.Hand
-            };
-            cap.Click += (_, _) => toggleHotkeyBox.Focus();
-            toggleKeycaps.Controls.Add(cap);
-        }
     }
 
     private Control CreateDriverControls()
@@ -180,24 +135,24 @@ public partial class ConfigForm
             GlobalHotkey.TryParse(updatedToggleDisplayHotkey, out GlobalHotkeyBinding current) && detected == current;
     }
 
-    private void CaptureToggleHotkey(Keys key)
+    private bool CaptureToggleHotkey(Keys key)
     {
         if (!ShortcutKeyFormatter.TryFormat(key, out string shortcut))
         {
-            return;
+            return false;
         }
 
         if (!GlobalHotkey.TryParse(shortcut, out _))
         {
             statusLabel.Text = "全局开关热键需要包含修饰键。";
-            return;
+            return false;
         }
 
         updatedToggleDisplayHotkey = shortcut;
-        toggleHotkeyBox.Text = shortcut.Replace("+", "  +  ", StringComparison.Ordinal);
-        RefreshToggleKeycaps();
+        toggleHotkeyBox.Text = shortcut;
         occupiedHotkeysTable.DataSource = scannedHotkeys.ToArray();
-        statusLabel.Text = $"全局开关热键已设为 {shortcut}";
+        statusLabel.Text = $"已录入 {shortcut}，点击“保存并应用”后生效。";
+        return true;
     }
 
     private void ShowHotkeyScanResult(GlobalHotkeyScanResult result)
@@ -210,6 +165,142 @@ public partial class ConfigForm
         hotkeyScanStatusLabel.Text = result.Mode == GlobalHotkeyScanMode.QuickKeyTipsDriver
             ? $"已枚举 {result.Items.Count} 个系统全局快捷键。{result.Detail}"
             : $"已探测 {result.CandidateCount} 个常用组合，发现 {result.Items.Count} 个不可用。{result.Detail}";
+    }
+
+    private sealed class HotkeyCaptureButton : Button
+    {
+        private const string RecordPrompt = "按下组合键 · Esc 取消";
+        private readonly Func<Keys, bool> tryCapture;
+
+        internal HotkeyCaptureButton(Func<Keys, bool> tryCapture)
+        {
+            this.tryCapture = tryCapture;
+            FlatStyle = FlatStyle.Flat;
+            Cursor = Cursors.Hand;
+            AccessibleDescription = "按 Enter 或空格开始录入。";
+        }
+
+        internal bool IsRecording { get; private set; }
+
+        protected override void OnClick(EventArgs e)
+        {
+            base.OnClick(e);
+            if (Focused || Focus())
+            {
+                SetRecording(true);
+            }
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            SetRecording(false);
+            base.OnLostFocus(e);
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (!IsRecording)
+            {
+                if (keyData == Keys.Enter)
+                {
+                    OnClick(EventArgs.Empty);
+                    return true;
+                }
+
+                return base.ProcessCmdKey(ref msg, keyData);
+            }
+
+            if (keyData is Keys.Tab or (Keys.Shift | Keys.Tab))
+            {
+                SetRecording(false);
+                return base.ProcessCmdKey(ref msg, keyData);
+            }
+
+            Record(keyData);
+            return true;
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (IsRecording)
+            {
+                Record(e.KeyData);
+                e.SuppressKeyPress = true;
+                return;
+            }
+
+            base.OnKeyDown(e);
+        }
+
+        private void Record(Keys keyData)
+        {
+            if (keyData == Keys.Escape || tryCapture(keyData))
+            {
+                SetRecording(false);
+            }
+        }
+
+        private void SetRecording(bool isRecording)
+        {
+            IsRecording = isRecording;
+            AccessibleDescription = isRecording ? RecordPrompt : "按 Enter 或空格开始录入。";
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Color.White);
+            Rectangle bounds = ClientRectangle;
+            bounds.Width--;
+            bounds.Height--;
+            if (bounds.Width < 1 || bounds.Height < 3)
+            {
+                return;
+            }
+
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            int radius = DeviceDpi * 7 / 96;
+            using var outline = OverlayTipLayout.CreateRoundedRectangle(bounds, radius);
+            using var border = new Pen(IsRecording || Focused ? AccentColor : CardBorder);
+            e.Graphics.DrawPath(border, outline);
+
+            if (IsRecording)
+            {
+                DrawCentered(e.Graphics, RecordPrompt, bounds, AccentColor);
+                return;
+            }
+
+            string[] keys = Text.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            int padding = DeviceDpi * 10 / 96;
+            int gap = Math.Max(2, DeviceDpi * 4 / 96);
+            int[] widths = keys.Select(key => TextRenderer.MeasureText(e.Graphics, key, Font, Size.Empty,
+                TextFormatFlags.NoPadding).Width + padding).ToArray();
+            if (widths.Sum() + gap * (widths.Length - 1) > bounds.Width - padding * 2)
+            {
+                bounds.Inflate(-padding, 0);
+                DrawCentered(e.Graphics, Text, bounds, ForeColor);
+                return;
+            }
+
+            int x = padding;
+            int height = Math.Min(bounds.Height - 2, DeviceDpi * 23 / 96);
+            using var capFill = new SolidBrush(PageColor);
+            using var capBorder = new Pen(CardBorder);
+            for (int i = 0; i < keys.Length; i++)
+            {
+                var cap = new Rectangle(x, (bounds.Height - height) / 2, widths[i], height);
+                using var shape = OverlayTipLayout.CreateRoundedRectangle(cap, Math.Max(1, radius / 2));
+                e.Graphics.FillPath(capFill, shape);
+                e.Graphics.DrawPath(capBorder, shape);
+                DrawCentered(e.Graphics, keys[i], cap, ForeColor);
+                x = cap.Right + gap;
+            }
+        }
+
+        private void DrawCentered(Graphics graphics, string text, Rectangle bounds, Color color) =>
+            TextRenderer.DrawText(graphics, text, Font, bounds, color,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
     }
 
     private sealed class ShortcutCaptureBox : TextBox
