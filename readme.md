@@ -1,60 +1,20 @@
-# QuickKeyTips 快捷键提示
+# QuickKeyTips
 
-QuickKeyTips 是一个 Windows 托盘工具。当用户切换到已配置的应用时，提示会显示在该应用所在显示器的指定角落，不抢占当前窗口焦点。
+<img src="QuickKeyTips/Resources/quickkeytips-v2.png" alt="QuickKeyTips 图标" width="72">
 
-## 预期
+QuickKeyTips 是一个 Windows x64 托盘工具。切换到已配置的应用时，它会在该应用所在显示器的指定角落显示快捷键提示。提示窗不抢焦点，鼠标点击可以穿透。
 
-	- [x]  修复：多次双击托盘菜单会打开好几个配置中心
-	- [x]  添加：点击“加载自有驱动”时，提示框提示用户是否以管理员身份重启，确定->以管理员身份重启软件。
-	- [x]  在”快捷键显示“中，选择键盘录入方式时，在聚焦到输入框时，先禁用表格快捷键，防止被其他快捷键覆盖录入不了。
-	- [x]  在”快捷键显示“->”运行中添加应用“中，添加点击排序功能
-	- [ ]  完善快捷键样式，参考TrafficMonitor颜色和字体设置。
+## 快速开始
 
-## 功能
+1. 解压发布包并运行 `QuickKeyTips.exe`，然后双击托盘图标打开配置中心。
+2. 在「快捷键显示」页点击「从运行中选择」或「新增应用」。选中应用后，可以手动填写多行说明，也可以切到「按键录入」追加组合键。
+3. 在「快捷键样式」页选择紧凑样式或键帽样式。可调整字体、字号、颜色、不透明度、最大宽度和屏幕边距，预览会实时更新。字体框聚焦且列表关闭时可用滚轮切换字体。
+4. 点击「保存并应用」更新桌面提示，或点击「取消」恢复上次保存。两个按钮都会让配置窗口保持打开。
+5. 默认用 `Ctrl+Alt+Q` 暂停或恢复所有提示，也可以使用托盘菜单。在「全局快捷键」页可以更改这个开关热键；应用列表里的开关则单独控制每个进程。
 
-- 自动识别当前活动窗口及进程名。
-- 使用不激活、鼠标穿透的置顶覆盖层显示提示。
-- 支持多显示器、DPI 缩放和长文本自动换行。
-- 提示支持透明背景、文字与背景颜色、字体、字号和实时预览。最大宽度和屏幕边距可以用滑块调整，也可以直接输入数值。位置可选屏幕四角。
-- 通过配置中心新增、删除、查找和校验应用快捷键。
-- 支持通过可配置的系统级热键全局暂停或启用提示，默认热键为 `Ctrl+Alt+Q`。
-- 保存新的全局开关热键时，若该组合不可用，原绑定和已保存配置继续生效，编辑内容可修改后重试。
-- 每个进程可独立启用或禁用提示，无需删除已有快捷键说明。
-- 快捷键说明支持手动输入与键盘按键录入，两种方式可随时切换，录入不会覆盖已有内容。
-- 按键录入模式聚焦快捷键说明单元格时会暂时禁用编辑控件内置快捷键，避免组合键被表格编辑操作拦截。
-- 自动获取本机运行进程，支持按进程名或窗口标题搜索、点击列标题排序并批量添加。
-- 主窗口、配置窗口、进程选择窗口、任务栏和托盘统一使用启动程序图标。
-- 系统托盘支持打开配置中心、重新加载配置、打开配置目录和退出。
-- 配置中心已打开时再次双击托盘图标会激活已有窗口，不会创建重复配置中心。
-- 系统托盘显示全局提示状态，也可用菜单手动暂停或启用。
-- 应用在整台 Windows 机器上采用单实例运行；重复启动时提示“应用程序已启动”并立即退出新进程。
-- 设置中心使用“全局快捷键 / 快捷键显示 / 快捷键样式”三个分页。
-- 设置中心使用 AntdUI 控件。快捷键显示页可在左侧搜索和启停应用，在右侧编辑选中应用的快捷键；样式页支持选色、滑块和实时预览。
-- 可获取系统全局快捷键：加载项目自带的 `QuickKeyTipsDrv.sys` 后枚举快捷键及进程、PID/TID、64 位窗口句柄；驱动不可用时自动探测常用组合的占用情况，结果可点击任意列标题切换升序/降序。
-- 加载自有驱动需要管理员权限时，会提示是否以管理员身份重启程序；确认后新实例会等待旧实例退出再启动。
-- “文件”菜单支持导入 JSON 和导出最近一次保存的配置。“帮助”菜单可以查看关于信息。
-- 进程名大小写无关，并自动补全 `.exe`。
-- 配置采用临时文件替换方式保存。遇到损坏的 JSON 时，启动使用临时默认配置，重新加载则沿用当前配置，原文件保留。
+## 配置与备份
 
-## 使用方法
-
-1. 运行 `QuickKeyTips.exe`。
-2. 双击托盘图标，或右键选择“打开配置中心”；托盘“启用快捷键提示”勾选时表示当前正在显示提示。
-3. 点击“从运行中选择”自动获取本机进程，搜索并勾选需要配置的应用；也可以手动新增。
-4. 选择“手动输入”编辑完整说明，或切换到“按键录入”后在快捷键单元格直接按组合键。
-5. 在“显示”列按进程启用或禁用提示；禁用不会删除该进程的说明。
-6. 在“全局快捷键”分页直接按下新的全局开关组合键。以管理员身份运行时可加载/卸载自有驱动；点击“获取系统全局快捷键”会显示真实枚举及进程归属，驱动不可用时自动降级。
-7. 在“快捷键样式”分页调整显示效果；使用“文件 → 导入配置”载入备份，使用“文件 → 导出配置”备份已保存的配置。
-8. 点击“保存并应用”使修改生效，或点击“取消”恢复上次保存。两项操作都会留在配置中心。
-9. 切换到已启用的应用，提示会出现在该窗口所在显示器的指定角落。可用全局热键或托盘菜单暂停和恢复提示。
-
-配置文件位于：
-
-```text
-%APPDATA%\QuickKeyTips\shortcuts.json
-```
-
-也可以直接编辑 JSON，然后在托盘菜单选择“重新加载配置”：
+配置文件位于 `%APPDATA%\QuickKeyTips\shortcuts.json`。「文件 → 导入配置」打开 JSON 供编辑，点击「保存并应用」后生效。「文件 → 导出配置」备份最近一次保存的设置。直接编辑文件后，可从托盘菜单选择「重新加载配置」。
 
 ```json
 {
@@ -62,42 +22,43 @@ QuickKeyTips 是一个 Windows 托盘工具。当用户切换到已配置的应�
     "notepad.exe": "Ctrl+S: 保存\nCtrl+O: 打开",
     "explorer.exe": "Alt+D: 地址栏\nF2: 重命名"
   },
-  "disabledProcesses": [
-    "explorer.exe"
-  ],
+  "disabledProcesses": ["explorer.exe"],
   "toggleDisplayHotkey": "Ctrl+Alt+Q",
   "overlayStyle": {
+    "styleType": 1,
     "backgroundColor": "#181B22",
     "transparentBackground": false,
     "textColor": "#FFFFFF",
+    "fontFamilyName": "",
     "fontSize": 9,
     "opacity": 0.94,
     "maximumWidth": 520,
-    "margin": 16
+    "margin": 16,
+    "position": 1
   }
 }
 ```
 
-旧版纯快捷键字典 JSON 仍可直接加载，保存后会自动使用包含提示样式的新格式。
+`styleType` 的 `0` 为紧凑样式，`1` 为键帽样式。`position` 的 `0`、`1`、`2`、`3` 依次对应左上、左下、右上、右下。`fontFamilyName` 留空表示使用系统默认字体。旧版纯字典配置仍可导入。
 
-## 开发与验证
+## 查看系统全局快捷键
 
-开发环境：.NET 8、Visual Studio 2022、C#、WinForms。
+在「全局快捷键」页点击「扫描快捷键」。可选的 `QuickKeyTipsDrv.sys` 可提供进程名、PID、TID 和窗口句柄。驱动不可用时，程序会探测常用组合键的占用情况。驱动构建、加载方式及 Windows 兼容范围见[驱动文档](QuickKeyTips.Driver/README.md)。
 
-```text
-dotnet restore QuickKeyTips.sln
-dotnet build QuickKeyTips.sln --configuration Debug
-dotnet test QuickKeyTips.sln --configuration Debug
-dotnet restore QuickKeyTips.Driver\QuickKeyTips.Driver.Wdk.csproj
-MSBuild.exe QuickKeyTips.Driver.sln /t:Rebuild /p:Configuration=Debug /p:Platform=x64
+## 开发与发布
+
+桌面程序使用 C#、.NET 8、WinForms 和 AntdUI。在 Windows 上安装 .NET 8 SDK 后，用下面的命令运行本地测试。
+
+```sh
+dotnet test QuickKeyTips.sln -c Debug -p:SelfContained=false -p:PublishSingleFile=false
 ```
 
-Debug 可执行文件默认生成到：
+此构建依赖本机的 **.NET 8 x64 Windows 桌面运行时**。调试程序位于 `QuickKeyTips/bin/Debug/net8.0-windows/win-x64/QuickKeyTips.exe`。
 
-```text
-QuickKeyTips\bin\Debug\net8.0-windows\win-x64\QuickKeyTips.exe
+用下面的命令生成 Windows x64 自包含发布文件。
+
+```sh
+dotnet publish QuickKeyTips/QuickKeyTips.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/win-x64
 ```
 
-主项目配置为 Windows x64、自包含、单文件发布。驱动构建、测试签名与加载说明见 [QuickKeyTips.Driver/README.md](QuickKeyTips.Driver/README.md)，开源同类工程的调研与设计取舍见 [docs/open-source-research.md](docs/open-source-research.md)。
-
-> QuickKeyTips 不再依赖 OpenArkDrv。自有驱动使用未公开的 win32k 内部结构，仅适合自用测试；Windows 版本不兼容、签名或权限不足时会自动降级。降级探测无法识别占用进程，也不包含低级键盘钩子或应用内快捷键。
+可将 `artifacts/publish/win-x64` 中的发布文件打包为 ZIP，上传到 GitHub Releases。

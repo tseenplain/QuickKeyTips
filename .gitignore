@@ -1,8 +1,6 @@
-# =========================
-# Visual Studio & .NET
-# =========================
-
-# Build results
+# 编译、发布与中间产物
+[Bb]in/
+[Oo]bj/
 [Dd]ebug/
 [Dd]ebugPublic/
 [Rr]elease/
@@ -11,77 +9,50 @@ x64/
 x86/
 build/
 bld/
-[Bb]in/
-[Oo]bj/
+artifacts/
 
-# Visual Studio files
+# Visual Studio、VS Code 与 ReSharper
+.vs/
+.vscode/
 *.user
 *.userosscache
 *.sln.docstates
 *.suo
 *.cache
 *.VC.db
-*.VC.VC.opendb
-
-# ReSharper
+*.VC.opendb
+*.Designer.cs.bak
 _ReSharper*/
 *.[Rr]e[Ss]harper
 *.DotSettings.user
 
-# Visual Studio Code
-.vscode/
-.vs/
-
-# MSTest test Results
+# 测试结果
 TestResults/
-
-# NUnit
+*.trx
 *.VisualState.xml
 TestResult.xml
 
-# Build Results of an ATL Project
-[Dd]ebugPS/
-[Rr]eleasePS/
-dlldata.c
-
-# DNX project
-project.lock.json
-artifacts/
-
-# NuGet Packages
+# NuGet 缓存与生成文件
 *.nupkg
+*.snupkg
 nuget.exe
 packages/
-!packages/**/tools/  # 如果你希望保留 tools 目录（例如某些脚本）
-!packages/**/content/
-
-# .NET Core
 project.lock.json
 project.assets.json
 *.csproj.nuget.dgspec.json
 *.csproj.nuget.g.props
 *.csproj.nuget.g.targets
 
-# =========================
-# Windows & OS
-# =========================
+# 本机驱动签名文件与工作记录
+/QuickKeyTipsDriverTest.cer
+*.pfx
+*.p12
+/.codex/
 
-# Windows image file caches
+# 系统生成文件
 Thumbs.db
 ehthumbs.db
-
-# Folder config file
 Desktop.ini
-
-# Recycle Bin
 $RECYCLE.BIN/
-
-# macOS
 .DS_Store
-
-# =========================
-# WinForms Specific (Optional)
-# =========================
-
-# Designer backup files (optional, usually not needed in source control)
-*.Designer.cs.bak
+dlldata.c
